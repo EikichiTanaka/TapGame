@@ -1,26 +1,43 @@
 using UnityEngine;
-// ゲームシーンでの一時停止（ポーズ）状態の管理、ポーズメニューUIの表示切替、およびBGMのダッキングを管理するクラス
+
+/// <summary>
+/// ゲームシーンでの一時停止（ポーズ）状態の管理、ポーズメニューUIの表示切替を行うクラス
+/// </summary>
 public class PauseManager : MonoBehaviour
 {
-    [SerializeField] private GameObject pausePanel = default;
-    [SerializeField] private GameDirector gameDirector = default;
+    private const string TitleSceneName = "Title";
 
+    [SerializeField] 
+    private GameObject pausePanel = default;
+    
+    [SerializeField] 
+    private GameDirector gameDirector = default;
+
+    /// <summary>
+    /// 初期化処理を行い、ポーズパネルを非表示にします
+    /// </summary>
     private void Start()
     {
         if (pausePanel != null)
         {
+            // 最初はポーズパネルを非表示にする
             pausePanel.SetActive(false);
         }
     }
-    // ゲームを一時停止状態にし、ポーズメニュー画面を表示してBGMのボリュームを下げます。
+
+    /// <summary>
+    /// ゲームを一時停止状態にし、ポーズメニュー画面を表示します
+    /// </summary>
     public void PauseGame()
     {
         if (gameDirector == null || gameDirector.CurrentState != GameState.Playing) return;
 
+        // ゲーム状態をポーズに変更する
         gameDirector.SetState(GameState.Paused);
 
         if (pausePanel != null)
         {
+            // ポーズパネルを表示する
             pausePanel.SetActive(true);
         }
 
@@ -30,15 +47,20 @@ public class PauseManager : MonoBehaviour
             SoundManager.Instance.PlaySe(TargetType.Normal);
         }
     }
-    // ゲームを再開状態に戻し、ポーズメニューを非表示にし、BGMのボリュームを復元します。
+
+    /// <summary>
+    /// ゲームを再開状態に戻し、ポーズメニューを非表示にします
+    /// </summary>
     public void ResumeGame()
     {
         if (gameDirector == null || gameDirector.CurrentState != GameState.Paused) return;
 
+        // ゲーム状態をプレイ中に戻す
         gameDirector.SetState(GameState.Playing);
 
         if (pausePanel != null)
         {
+            // ポーズパネルを非表示にする
             pausePanel.SetActive(false);
         }
 
@@ -48,7 +70,10 @@ public class PauseManager : MonoBehaviour
             SoundManager.Instance.PlaySe(TargetType.Normal);
         }
     }
-    // ゲームシーンを終了し、タイトルシーンへ戻ります。
+
+    /// <summary>
+    /// ゲームシーンを終了し、タイトルシーンへ戻ります
+    /// </summary>
     public void QuitGame()
     {
         // 状態を終了状態にする
@@ -57,14 +82,14 @@ public class PauseManager : MonoBehaviour
             gameDirector.SetState(GameState.Finished);
         }
 
-        // フェード演出遷移
+        // タイトルシーンへのフェード演出遷移を行う
         if (SceneTransitionManager.Instance != null)
         {
-            SceneTransitionManager.Instance.LoadSceneWithFade("Title");
+            SceneTransitionManager.Instance.LoadSceneWithFade(TitleSceneName);
         }
         else
         {
-            UnityEngine.SceneManagement.SceneManager.LoadScene("Title");
+            UnityEngine.SceneManagement.SceneManager.LoadScene(TitleSceneName);
         }
     }
 }

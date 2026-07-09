@@ -1,300 +1,280 @@
 using UnityEngine;
-// ゲーム全体の進行状況（ステート）の管理と、各マネージャークラスの統合的な制御を行うクラス
+using UnityEngine.UI;
+using UnityEngine.SceneManagement;
+using System.Collections.Generic;
+
+/// <summary>
+/// ゲーム全体の進行状況（ステート）の管理と、各マネージャークラスの統合的な制御を行うクラス
+/// </summary>
 public class GameDirector : MonoBehaviour
 {
+    [SerializeField] private TimeManager timeManager = default;
+    [SerializeField] private ScoreManager scoreManager = default;
+    [SerializeField] private TapTargetSpawner targetSpawner = default;
+
+    /// <summary>
+    /// 現在のゲームステート
+    /// </summary>
+    public GameState CurrentState { get; private set; } = GameState.Countdown;
+
+    private const string DontDestroyOnLoadSceneName = "DontDestroyOnLoad";
+    private const string ScreenCrackManagerName = "ScreenCrackManager";
+    private const string ResultSceneName = "Result";
+
+    /// <summary>
+    /// 開始処理
+    /// </summary>
     private void Start()
     {
         gameObject.AddComponent<GameBackgroundManager>();
 
+        // 画面割れ演出用マネージャーが存在しない場合は生成
         if (ScreenCrackManager.Instance == null)
         {
             Canvas targetCanvas = null;
-            foreach (Canvas c in FindObjectsOfType<Canvas>())
+            foreach (Canvas canvasInstance in FindObjectsOfType<Canvas>())
             {
-                if (c.gameObject.scene.name != "DontDestroyOnLoad")
+                if (canvasInstance.gameObject.scene.name != DontDestroyOnLoadSceneName)
                 {
-                    targetCanvas = c;
+                    targetCanvas = canvasInstance;
                     break;
                 }
             }
 
             if (targetCanvas != null)
             {
-                GameObject crackManagerObj = new GameObject("ScreenCrackManager", typeof(RectTransform));
-                crackManagerObj.transform.SetParent(targetCanvas.transform, false);
+                GameObject crackManagerObject = new GameObject(ScreenCrackManagerName, typeof(RectTransform));
+                crackManagerObject.transform.SetParent(targetCanvas.transform, false);
                 
                 // 画面全体に広げる
-                RectTransform rt = crackManagerObj.GetComponent<RectTransform>();
-                rt.anchorMin = Vector2.zero;
-                rt.anchorMax = Vector2.one;
-                rt.sizeDelta = Vector2.zero;
-                rt.anchoredPosition = Vector2.zero;
+                RectTransform rectTransform = crackManagerObject.GetComponent<RectTransform>();
+                rectTransform.anchorMin = Vector2.zero;
+                rectTransform.anchorMax = Vector2.one;
+                rectTransform.sizeDelta = Vector2.zero;
+                rectTransform.anchoredPosition = Vector2.zero;
                 
-                crackManagerObj.AddComponent<ScreenCrackManager>();
+                crackManagerObject.AddComponent<ScreenCrackManager>();
             }
         }
     }
 
-
-
-    [SerializeField] private TimeManager timeManager = default;
-
-
-
-    [SerializeField] private ScoreManager scoreManager = default;
-
-
-
-    [SerializeField] private TapTargetSpawner targetSpawner = default;
-
-
-
-    public GameState CurrentState { get; private set; } = GameState.Countdown;
-
-
-
+    /// <summary>
+    /// 更新処理
+    /// </summary>
     private void Update()
-
-
-
     {
-
-
-
         // 試合中にタイムアップになった瞬間に終了処理をトリガー
-
-
-
         if (CurrentState == GameState.Playing && timeManager != null && timeManager.IsTimeUp)
-
-
-
         {
-
-
-
             FinishGame();
-
-
-
         }
-
-
-
     }
 
-
-
-    // ゲームの進行ステートを変更し、ポーズ時はBGMにダッキング指示を送ります
-
-
-
+    /// <summary>
+    /// ゲームの進行ステートを変更し、ポーズ時はBGMにダッキング指示を送ります
+    /// </summary>
     public void SetState(GameState newState)
-
-
-
     {
-
-
-
         CurrentState = newState;
 
-
-
         if (SoundManager.Instance != null)
-
-
-
         {
-
-
-
             SoundManager.Instance.SetBgmPausedState(newState == GameState.Paused);
-
-
-
         }
-
-
-
     }
 
-
-
-    // 開始カウントダウン終了時にゲーム開始を宣言します
-
-
-
+    /// <summary>
+    /// 開始カウントダウン終了時にゲーム開始を宣言します
+    /// </summary>
     public void StartGame()
-
-
-
     {
-
-
-
         SetState(GameState.Playing);
-
-
-
     }
 
-
-
-    // タイムアップ時の終了処理。スコアをセーブしてリザルト画面に遷移します
-
-
-
+    /// <summary>
+    /// タイムアップ時の終了処理。スコアをセーブしてリザルト画面に遷移します
+    /// </summary>
     private void FinishGame()
-
-
-
     {
-
-
-
         SetState(GameState.Finished);
 
-
-
         if (targetSpawner != null)
-
-
-
         {
-
-
-
             targetSpawner.enabled = false;
-
-
-
         }
-
-
 
         if (scoreManager != null)
-
-
-
         {
-
-
-
             scoreManager.SaveScore();
-
-
-
         }
-
-
 
         if (SoundManager.Instance != null)
         {
             SoundManager.Instance.PlayTimeUpJingleAndStopBgm();
         }
 
-
-
         // トランジション演出遷移
-
-
-
         if (SceneTransitionManager.Instance != null)
-
-
-
         {
-
-
-
             // ゲーム終了時は、爽快感と緊迫感を両立する「画面割れ（グラスクラッシュ）」トランジションを使用します
-
-
-
-            SceneTransitionManager.Instance.LoadSceneWithShatter("Result");
-
-
-
+            SceneTransitionManager.Instance.LoadSceneWithShatter(ResultSceneName);
         }
-
-
-
         else
-
-
-
         {
-
-
-
-            UnityEngine.SceneManagement.SceneManager.LoadScene("Result");
-
-
-
+            SceneManager.LoadScene(ResultSceneName);
         }
-
-
-
     }
-
-
-
 }
-// ゲーム画面の動的かつインタラクティブな背景演出を管理するクラス
-// タップに反応する波紋（ダイヤ型）や、3層のパララックス（多重スクロール）によるスピードラインパーティクルを生成します。
+
+/// <summary>
+/// ゲーム画面の動的かつインタラクティブな背景演出を管理するクラス
+/// タップに反応する波紋（ダイヤ型）や、3層のパララックス（多重スクロール）によるスピードラインパーティクルを生成します。
+/// </summary>
 public class GameBackgroundManager : MonoBehaviour
 {
+    /// <summary>
+    /// パーティクルラインのデータを保持するクラス
+    /// </summary>
     private class ParticleLine
     {
-        public RectTransform rect;
-        public UnityEngine.UI.Image image;
-        public float baseSpeed;
-        public float baseAlpha;
-        public float y;
-        public float x;
+        public RectTransform Rect;
+        public Image ImageComponent;
+        public float BaseSpeed;
+        public float BaseAlpha;
+        public float YPosition;
+        public float XPosition;
     }
 
+    /// <summary>
+    /// タップ時の波紋データを保持するクラス
+    /// </summary>
     private class TapRipple
     {
-        public RectTransform rect;
-        public UnityEngine.UI.Image image;
-        public float timer;
-        public float duration;
-        public float targetScale;
+        public RectTransform Rect;
+        public Image ImageComponent;
+        public float Timer;
+        public float Duration;
+        public float TargetScale;
     }
 
+    /// <summary>
+    /// タップ時の火花データを保持するクラス
+    /// </summary>
     private class TapSpark
     {
-        public RectTransform rect;
-        public UnityEngine.UI.Image image;
-        public Vector2 velocity;
-        public float timer;
-        public float duration;
-        public float baseAlpha;
+        public RectTransform Rect;
+        public Image ImageComponent;
+        public Vector2 Velocity;
+        public float Timer;
+        public float Duration;
+        public float BaseAlpha;
     }
 
-    private System.Collections.Generic.List<ParticleLine> particles = new System.Collections.Generic.List<ParticleLine>();
-    private System.Collections.Generic.List<TapRipple> ripples = new System.Collections.Generic.List<TapRipple>();
-    private System.Collections.Generic.List<TapSpark> sparks = new System.Collections.Generic.List<TapSpark>();
+    private List<ParticleLine> particles = new List<ParticleLine>();
+    private List<TapRipple> ripples = new List<TapRipple>();
+    private List<TapSpark> sparks = new List<TapSpark>();
 
     private ScoreManager scoreManager;
-    private RectTransform containerRect;
+    private RectTransform containerRectTransform;
     private Canvas mainCanvas;
-    private Color currentColor = new Color(0f, 0.8f, 1f, 0.05f); // 初期カラーのベース
-    private float currentSpeedMultiplier = 1f; // 現在の慣性スピード倍率
+    private Color currentBackgroundColor = new Color(0f, 0.8f, 1f, 0.05f); 
+    private float currentSpeedMultiplier = 1f;
 
+    private const string DontDestroyOnLoadSceneName = "DontDestroyOnLoad";
+    private const string BackgroundPanelName = "BackgroundPanel";
+    private const string GameBackgroundContainerName = "GameBackgroundContainer";
+    private const string ParticleLineName = "ParticleLine";
+    private const string TapRippleName = "TapRipple";
+    private const string TapSparkName = "TapSpark";
+
+    private const int BackLayerParticleCount = 15;
+    private const int MiddleLayerParticleCount = 20;
+    private const int FrontLayerParticleCount = 10;
+    
+    private const float BackLayerMinWidth = 1f;
+    private const float BackLayerMaxWidth = 2.5f;
+    private const float BackLayerMinHeight = 20f;
+    private const float BackLayerMaxHeight = 60f;
+    private const float BackLayerMinSpeed = 60f;
+    private const float BackLayerMaxSpeed = 150f;
+    private const float BackLayerAlpha = 0.02f;
+    
+    private const float MiddleLayerMinWidth = 3f;
+    private const float MiddleLayerMaxWidth = 5f;
+    private const float MiddleLayerMinHeight = 70f;
+    private const float MiddleLayerMaxHeight = 150f;
+    private const float MiddleLayerMinSpeed = 180f;
+    private const float MiddleLayerMaxSpeed = 320f;
+    private const float MiddleLayerAlpha = 0.05f;
+
+    private const float FrontLayerMinWidth = 6f;
+    private const float FrontLayerMaxWidth = 9f;
+    private const float FrontLayerMinHeight = 180f;
+    private const float FrontLayerMaxHeight = 280f;
+    private const float FrontLayerMinSpeed = 380f;
+    private const float FrontLayerMaxSpeed = 550f;
+    private const float FrontLayerAlpha = 0.08f;
+
+    private const float SpawnPositionLimitX = 540f;
+    private const float SpawnPositionLimitY = 1050f;
+    
+    private const float FeverSpeedMultiplier = 3.5f;
+    private const float ComboHighSpeedMultiplier = 2.2f;
+    private const float ComboMidSpeedMultiplier = 1.5f;
+    private const float NormalSpeedMultiplier = 1f;
+
+    private const int ComboHighThreshold = 15;
+    private const int ComboMidThreshold = 5;
+
+    private const float AccelerationLerpRate = 8f;
+    private const float DecelerationLerpRate = 2f;
+    private const float SpeedToStretchDivisor = 2.5f;
+    private const float StretchMinFactor = 1f;
+    private const float StretchMaxFactor = 1.8f;
+    private const float ColorLerpRate = 5f;
+
+    private const float RippleSize = 120f;
+    private const float RippleRotation = 45f;
+    private const float RippleAlpha = 0.15f;
+    private const float RippleDuration = 0.4f;
+    private const float RippleMinTargetScale = 3f;
+    private const float RippleMaxTargetScale = 4.5f;
+    private const float RippleMinScale = 0.1f;
+    
+    private const int SparkCount = 6;
+    private const float SparkMinSize = 6f;
+    private const float SparkMaxSize = 12f;
+    private const float SparkMaxRotation = 90f;
+    private const float SparkAlpha = 0.25f;
+    private const float SparkMinSpeed = 100f;
+    private const float SparkMaxSpeed = 300f;
+    private const float SparkMinDuration = 0.25f;
+    private const float SparkMaxDuration = 0.4f;
+    private const float SparkEndScale = 0.1f;
+    private const float BaseColorAlpha = 0.05f;
+
+    private readonly Color colorCyan = new Color(0f, 0.8f, 1f, 0.05f);
+    private readonly Color colorGold = new Color(1f, 0.5f, 0f, 0.12f);
+    private readonly Color colorMagenta = new Color(1f, 0f, 0.6f, 0.08f);
+    private readonly Color colorPurple = new Color(0.6f, 0f, 1f, 0.06f);
+
+    /// <summary>
+    /// 開始処理
+    /// </summary>
     private void Start()
     {
-        foreach (Canvas c in FindObjectsOfType<Canvas>())
+        foreach (Canvas canvasInstance in FindObjectsOfType<Canvas>())
         {
-            if (c.gameObject.scene.name != "DontDestroyOnLoad")
+            if (canvasInstance.gameObject.scene.name != DontDestroyOnLoadSceneName)
             {
-                mainCanvas = c;
+                mainCanvas = canvasInstance;
                 break;
             }
         }
-        if (mainCanvas == null) return;
+        if (mainCanvas == null)
+        {
+            return;
+        }
 
         scoreManager = FindObjectOfType<ScoreManager>();
 
@@ -303,7 +283,7 @@ public class GameBackgroundManager : MonoBehaviour
         for (int i = 0; i < mainCanvas.transform.childCount; i++)
         {
             Transform child = mainCanvas.transform.GetChild(i);
-            if (child.name.Contains("BackgroundPanel"))
+            if (child.name.Contains(BackgroundPanelName))
             {
                 insertIndex = i + 1;
                 break;
@@ -311,242 +291,255 @@ public class GameBackgroundManager : MonoBehaviour
         }
 
         // 背景用のコンテナを作成し、Canvasの背景パネル直上に配置
-        GameObject bgContainer = new GameObject("GameBackgroundContainer");
-        bgContainer.transform.SetParent(mainCanvas.transform, false);
-        bgContainer.transform.SetSiblingIndex(insertIndex);
-        containerRect = bgContainer.AddComponent<RectTransform>();
-        containerRect.anchorMin = Vector2.zero;
-        containerRect.anchorMax = Vector2.one;
-        containerRect.offsetMin = Vector2.zero;
-        containerRect.offsetMax = Vector2.zero;
+        GameObject backgroundContainer = new GameObject(GameBackgroundContainerName);
+        backgroundContainer.transform.SetParent(mainCanvas.transform, false);
+        backgroundContainer.transform.SetSiblingIndex(insertIndex);
+        containerRectTransform = backgroundContainer.AddComponent<RectTransform>();
+        containerRectTransform.anchorMin = Vector2.zero;
+        containerRectTransform.anchorMax = Vector2.one;
+        containerRectTransform.offsetMin = Vector2.zero;
+        containerRectTransform.offsetMax = Vector2.zero;
 
-        // 3層のパララックス（多重スクロール）で計45本のパーティクルを生成
-        // 1. 奥のレイヤー（15本：細い、短い、遅い、暗い）
-        for (int i = 0; i < 15; i++)
+        // 奥のレイヤー（細い、短い、遅い、暗い）
+        for (int i = 0; i < BackLayerParticleCount; i++)
         {
-            CreateParticle(bgContainer.transform, Random.Range(1f, 2.5f), Random.Range(20f, 60f), Random.Range(60f, 150f), 0.02f);
+            CreateParticle(backgroundContainer.transform, Random.Range(BackLayerMinWidth, BackLayerMaxWidth), Random.Range(BackLayerMinHeight, BackLayerMaxHeight), Random.Range(BackLayerMinSpeed, BackLayerMaxSpeed), BackLayerAlpha);
         }
-        // 2. 中間のレイヤー（20本：普通、普通、中速、普通）
-        for (int i = 0; i < 20; i++)
+        // 中間のレイヤー（普通、普通、中速、普通）
+        for (int i = 0; i < MiddleLayerParticleCount; i++)
         {
-            CreateParticle(bgContainer.transform, Random.Range(3f, 5f), Random.Range(70f, 150f), Random.Range(180f, 320f), 0.05f);
+            CreateParticle(backgroundContainer.transform, Random.Range(MiddleLayerMinWidth, MiddleLayerMaxWidth), Random.Range(MiddleLayerMinHeight, MiddleLayerMaxHeight), Random.Range(MiddleLayerMinSpeed, MiddleLayerMaxSpeed), MiddleLayerAlpha);
         }
-        // 3. 手前のレイヤー（10本：太い、長い、高速、明るい）
-        for (int i = 0; i < 10; i++)
+        // 手前のレイヤー（太い、長い、高速、明るい）
+        for (int i = 0; i < FrontLayerParticleCount; i++)
         {
-            CreateParticle(bgContainer.transform, Random.Range(6f, 9f), Random.Range(180f, 280f), Random.Range(380f, 550f), 0.08f);
+            CreateParticle(backgroundContainer.transform, Random.Range(FrontLayerMinWidth, FrontLayerMaxWidth), Random.Range(FrontLayerMinHeight, FrontLayerMaxHeight), Random.Range(FrontLayerMinSpeed, FrontLayerMaxSpeed), FrontLayerAlpha);
         }
     }
 
+    /// <summary>
+    /// パーティクルを生成します
+    /// </summary>
     private void CreateParticle(Transform parent, float width, float height, float speed, float alpha)
     {
-        GameObject pObj = new GameObject("ParticleLine");
-        pObj.transform.SetParent(parent, false);
-        RectTransform rect = pObj.AddComponent<RectTransform>();
-        rect.sizeDelta = new Vector2(width, height);
+        GameObject particleObject = new GameObject(ParticleLineName);
+        particleObject.transform.SetParent(parent, false);
+        RectTransform rectTransform = particleObject.AddComponent<RectTransform>();
+        rectTransform.sizeDelta = new Vector2(width, height);
 
-        float startX = Random.Range(-540f, 540f);
-        float startY = Random.Range(-1050f, 1050f);
-        rect.anchoredPosition = new Vector2(startX, startY);
+        float startX = Random.Range(-SpawnPositionLimitX, SpawnPositionLimitX);
+        float startY = Random.Range(-SpawnPositionLimitY, SpawnPositionLimitY);
+        rectTransform.anchoredPosition = new Vector2(startX, startY);
 
-        UnityEngine.UI.Image img = pObj.AddComponent<UnityEngine.UI.Image>();
-        img.raycastTarget = false;
+        Image imageComponent = particleObject.AddComponent<Image>();
+        imageComponent.raycastTarget = false;
 
-        Color initColor = currentColor;
-        initColor.a = alpha;
-        img.color = initColor;
+        Color initialColor = currentBackgroundColor;
+        initialColor.a = alpha;
+        imageComponent.color = initialColor;
 
         particles.Add(new ParticleLine
         {
-            rect = rect,
-            image = img,
-            baseSpeed = speed,
-            baseAlpha = alpha,
-            x = startX,
-            y = startY
+            Rect = rectTransform,
+            ImageComponent = imageComponent,
+            BaseSpeed = speed,
+            BaseAlpha = alpha,
+            XPosition = startX,
+            YPosition = startY
         });
     }
 
+    /// <summary>
+    /// 更新処理
+    /// </summary>
     private void Update()
     {
-        if (containerRect == null) return;
+        if (containerRectTransform == null)
+        {
+            return;
+        }
 
-        float dt = Time.deltaTime;
+        float deltaTime = Time.deltaTime;
 
         // コンボ数やFever状態に応じて背景のスピードとカラーを動的に変化させる
-        float targetSpeedMultiplier = 1f;
-        Color targetColor = new Color(0f, 0.8f, 1f, 0.05f); // 0-4コンボ: シアン
+        float targetSpeedMultiplier = NormalSpeedMultiplier;
+        Color targetColor = colorCyan;
 
-        bool isFever = FeverManager.Instance != null && FeverManager.Instance.IsFeverActive;
-        int combo = scoreManager != null ? scoreManager.CurrentCombo : 0;
+        bool isFeverActive = FeverManager.Instance != null && FeverManager.Instance.IsFeverActive;
+        int currentCombo = scoreManager != null ? scoreManager.CurrentCombo : 0;
 
-        if (isFever)
+        if (isFeverActive)
         {
-            targetSpeedMultiplier = 3.5f;
-            targetColor = new Color(1f, 0.5f, 0f, 0.12f); // Fever: ゴールド
+            targetSpeedMultiplier = FeverSpeedMultiplier;
+            targetColor = colorGold;
         }
-        else if (combo >= 15)
+        else if (currentCombo >= ComboHighThreshold)
         {
-            targetSpeedMultiplier = 2.2f;
-            targetColor = new Color(1f, 0f, 0.6f, 0.08f); // 15コンボ以上: マゼンタ
+            targetSpeedMultiplier = ComboHighSpeedMultiplier;
+            targetColor = colorMagenta;
         }
-        else if (combo >= 5)
+        else if (currentCombo >= ComboMidThreshold)
         {
-            targetSpeedMultiplier = 1.5f;
-            targetColor = new Color(0.6f, 0f, 1f, 0.06f); // 5-14コンボ: パープル
+            targetSpeedMultiplier = ComboMidSpeedMultiplier;
+            targetColor = colorPurple;
         }
 
         // 加減速に慣性を加える（加速は鋭く、減速は余韻を残してゆっくりと）
-        float lerpRate = (targetSpeedMultiplier > currentSpeedMultiplier) ? 8f : 2f;
-        currentSpeedMultiplier = Mathf.Lerp(currentSpeedMultiplier, targetSpeedMultiplier, dt * lerpRate);
+        float lerpRate = (targetSpeedMultiplier > currentSpeedMultiplier) ? AccelerationLerpRate : DecelerationLerpRate;
+        currentSpeedMultiplier = Mathf.Lerp(currentSpeedMultiplier, targetSpeedMultiplier, deltaTime * lerpRate);
 
         // スピードに応じて縦方向にストレッチ（モーションブラー効果）をかける
-        float stretchFactor = Mathf.Lerp(1f, 1.8f, (currentSpeedMultiplier - 1f) / 2.5f);
+        float stretchFactor = Mathf.Lerp(StretchMinFactor, StretchMaxFactor, (currentSpeedMultiplier - NormalSpeedMultiplier) / SpeedToStretchDivisor);
 
         // カラーを滑らかに補間
-        currentColor = Color.Lerp(currentColor, targetColor, dt * 5f);
+        currentBackgroundColor = Color.Lerp(currentBackgroundColor, targetColor, deltaTime * ColorLerpRate);
 
         // パーティクルの上昇移動処理
-        foreach (var p in particles)
+        foreach (ParticleLine particle in particles)
         {
-            p.y += p.baseSpeed * currentSpeedMultiplier * dt;
-            if (p.y > 1050f)
+            particle.YPosition += particle.BaseSpeed * currentSpeedMultiplier * deltaTime;
+            if (particle.YPosition > SpawnPositionLimitY)
             {
-                p.y = -1050f;
-                p.x = Random.Range(-540f, 540f);
+                particle.YPosition = -SpawnPositionLimitY;
+                particle.XPosition = Random.Range(-SpawnPositionLimitX, SpawnPositionLimitX);
             }
-            p.rect.anchoredPosition = new Vector2(p.x, p.y);
+            particle.Rect.anchoredPosition = new Vector2(particle.XPosition, particle.YPosition);
             
-            // UI再構築を避けるため、sizeDeltaではなくlocalScaleを変更（超軽量）
-            p.rect.localScale = new Vector3(1f, stretchFactor, 1f);
+            // UI再構築を避けるため、sizeDeltaではなくlocalScaleを変更
+            particle.Rect.localScale = new Vector3(1f, stretchFactor, 1f);
 
             // ベースの不透明度を活かしたまま、全体の色合いとFever時の明るさスケールを反映
-            Color c = currentColor;
-            c.a = p.baseAlpha * (currentColor.a / 0.05f);
-            p.image.color = c;
+            Color adjustedColor = currentBackgroundColor;
+            adjustedColor.a = particle.BaseAlpha * (currentBackgroundColor.a / BaseColorAlpha);
+            particle.ImageComponent.color = adjustedColor;
         }
 
         // タップ時の背景波紋（インタラクション）
-        if (UnityEngine.Input.GetMouseButtonDown(0))
+        if (Input.GetMouseButtonDown(0))
         {
-            Vector2 localPos;
-            Camera cam = mainCanvas != null ? mainCanvas.worldCamera : null;
-            if (RectTransformUtility.ScreenPointToLocalPointInRectangle(containerRect, UnityEngine.Input.mousePosition, cam, out localPos))
+            Vector2 localPosition;
+            Camera mainCamera = mainCanvas != null ? mainCanvas.worldCamera : null;
+            if (RectTransformUtility.ScreenPointToLocalPointInRectangle(containerRectTransform, Input.mousePosition, mainCamera, out localPosition))
             {
-                SpawnTapRipple(localPos);
+                SpawnTapRipple(localPosition);
             }
         }
 
         // 波紋のアニメーションとフェードアウト
         for (int i = ripples.Count - 1; i >= 0; i--)
         {
-            var r = ripples[i];
-            r.timer += dt;
-            float progress = r.timer / r.duration;
+            TapRipple ripple = ripples[i];
+            ripple.Timer += deltaTime;
+            float progress = ripple.Timer / ripple.Duration;
 
             if (progress >= 1f)
             {
-                Destroy(r.rect.gameObject);
+                Destroy(ripple.Rect.gameObject);
                 ripples.RemoveAt(i);
             }
             else
             {
-                float scale = Mathf.Lerp(0.1f, r.targetScale, progress);
-                r.rect.localScale = new Vector3(scale, scale, 1f);
+                float scale = Mathf.Lerp(RippleMinScale, ripple.TargetScale, progress);
+                ripple.Rect.localScale = new Vector3(scale, scale, 1f);
 
-                Color c = r.image.color;
-                c.a = Mathf.Lerp(0.15f, 0f, progress);
-                r.image.color = c;
+                Color fadeColor = ripple.ImageComponent.color;
+                fadeColor.a = Mathf.Lerp(RippleAlpha, 0f, progress);
+                ripple.ImageComponent.color = fadeColor;
             }
         }
 
         // 火花（スパーク）のアニメーションと移動
         for (int i = sparks.Count - 1; i >= 0; i--)
         {
-            var s = sparks[i];
-            s.timer += dt;
-            float progress = s.timer / s.duration;
+            TapSpark spark = sparks[i];
+            spark.Timer += deltaTime;
+            float progress = spark.Timer / spark.Duration;
 
             if (progress >= 1f)
             {
-                Destroy(s.rect.gameObject);
+                Destroy(spark.Rect.gameObject);
                 sparks.RemoveAt(i);
             }
             else
             {
                 // 放射移動
-                s.rect.anchoredPosition += s.velocity * dt;
+                spark.Rect.anchoredPosition += spark.Velocity * deltaTime;
                 
                 // 収縮
-                float scale = Mathf.Lerp(1.0f, 0.1f, progress);
-                s.rect.localScale = new Vector3(scale, scale, 1f);
+                float scale = Mathf.Lerp(1.0f, SparkEndScale, progress);
+                spark.Rect.localScale = new Vector3(scale, scale, 1f);
 
                 // 急速フェード
-                Color c = s.image.color;
-                c.a = Mathf.Lerp(s.baseAlpha, 0f, progress);
-                s.image.color = c;
+                Color fadeColor = spark.ImageComponent.color;
+                fadeColor.a = Mathf.Lerp(spark.BaseAlpha, 0f, progress);
+                spark.ImageComponent.color = fadeColor;
             }
         }
     }
 
-    private void SpawnTapRipple(Vector2 pos)
+    /// <summary>
+    /// タップ時の波紋と火花を生成します
+    /// </summary>
+    private void SpawnTapRipple(Vector2 position)
     {
-        GameObject rObj = new GameObject("TapRipple");
-        rObj.transform.SetParent(containerRect, false);
-        RectTransform rect = rObj.AddComponent<RectTransform>();
-        rect.anchoredPosition = pos;
-        rect.sizeDelta = new Vector2(120f, 120f);
-        rect.localEulerAngles = new Vector3(0f, 0f, 45f); // 45度傾けて綺麗なダイヤ型にする
+        GameObject rippleObject = new GameObject(TapRippleName);
+        rippleObject.transform.SetParent(containerRectTransform, false);
+        RectTransform rippleRectTransform = rippleObject.AddComponent<RectTransform>();
+        rippleRectTransform.anchoredPosition = position;
+        rippleRectTransform.sizeDelta = new Vector2(RippleSize, RippleSize);
+        // 45度傾けて綺麗なダイヤ型にする
+        rippleRectTransform.localEulerAngles = new Vector3(0f, 0f, RippleRotation); 
 
-        UnityEngine.UI.Image img = rObj.AddComponent<UnityEngine.UI.Image>();
-        img.raycastTarget = false;
+        Image rippleImage = rippleObject.AddComponent<Image>();
+        rippleImage.raycastTarget = false;
 
         // タップされた瞬間の背景色に合わせたフェードダイヤ
-        Color rippleColor = currentColor;
-        rippleColor.a = 0.15f;
-        img.color = rippleColor;
+        Color rippleColor = currentBackgroundColor;
+        rippleColor.a = RippleAlpha;
+        rippleImage.color = rippleColor;
 
         ripples.Add(new TapRipple
         {
-            rect = rect,
-            image = img,
-            timer = 0f,
-            duration = 0.4f,
-            targetScale = Random.Range(3f, 4.5f)
+            Rect = rippleRectTransform,
+            ImageComponent = rippleImage,
+            Timer = 0f,
+            Duration = RippleDuration,
+            TargetScale = Random.Range(RippleMinTargetScale, RippleMaxTargetScale)
         });
 
         // タップ位置から6個の極小スパークを射出して飛び散らせる
-        for (int i = 0; i < 6; i++)
+        for (int i = 0; i < SparkCount; i++)
         {
-            GameObject sObj = new GameObject("TapSpark");
-            sObj.transform.SetParent(containerRect, false);
-            RectTransform sRect = sObj.AddComponent<RectTransform>();
-            sRect.anchoredPosition = pos;
+            GameObject sparkObject = new GameObject(TapSparkName);
+            sparkObject.transform.SetParent(containerRectTransform, false);
+            RectTransform sparkRectTransform = sparkObject.AddComponent<RectTransform>();
+            sparkRectTransform.anchoredPosition = position;
             
-            float size = Random.Range(6f, 12f);
-            sRect.sizeDelta = new Vector2(size, size);
-            sRect.localEulerAngles = new Vector3(0f, 0f, Random.Range(0f, 90f));
+            float size = Random.Range(SparkMinSize, SparkMaxSize);
+            sparkRectTransform.sizeDelta = new Vector2(size, size);
+            sparkRectTransform.localEulerAngles = new Vector3(0f, 0f, Random.Range(0f, SparkMaxRotation));
 
-            UnityEngine.UI.Image sImg = sObj.AddComponent<UnityEngine.UI.Image>();
-            sImg.raycastTarget = false;
+            Image sparkImage = sparkObject.AddComponent<Image>();
+            sparkImage.raycastTarget = false;
             
-            Color sparkColor = currentColor;
-            sparkColor.a = 0.25f; // 少しクッキリ表示
-            sImg.color = sparkColor;
+            Color sparkColor = currentBackgroundColor;
+            // 少しクッキリ表示
+            sparkColor.a = SparkAlpha; 
+            sparkImage.color = sparkColor;
 
             // 放射状の方向と速度を設定
             float angle = Random.Range(0f, Mathf.PI * 2f);
-            float speed = Random.Range(100f, 300f);
-            Vector2 velocity = new Vector2(Mathf.Cos(angle) * speed, Mathf.Sin(angle) * speed);
+            float speed = Random.Range(SparkMinSpeed, SparkMaxSpeed);
+            Vector2 sparkVelocity = new Vector2(Mathf.Cos(angle) * speed, Mathf.Sin(angle) * speed);
 
             sparks.Add(new TapSpark
             {
-                rect = sRect,
-                image = sImg,
-                velocity = velocity,
-                timer = 0f,
-                duration = Random.Range(0.25f, 0.4f),
-                baseAlpha = 0.25f
+                Rect = sparkRectTransform,
+                ImageComponent = sparkImage,
+                Velocity = sparkVelocity,
+                Timer = 0f,
+                Duration = Random.Range(SparkMinDuration, SparkMaxDuration),
+                BaseAlpha = SparkAlpha
             });
         }
     }

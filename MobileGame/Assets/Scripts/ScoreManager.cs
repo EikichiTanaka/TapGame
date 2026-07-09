@@ -1,10 +1,20 @@
 using UnityEngine;
 using UnityEngine.EventSystems;
 using TMPro;
-// メインゲーム中のスコア計算、コンボ管理、およびハイスコアの保存処理を行うクラス
+
+/// <summary>
+/// メインゲーム中のスコア計算、コンボ管理、およびハイスコアの保存処理を行うクラス
+/// </summary>
 public class ScoreManager : MonoBehaviour
 {
+    /// <summary>
+    /// 現在のスコアを取得します。
+    /// </summary>
     public int CurrentScore { get; private set; } = 0;
+
+    /// <summary>
+    /// 現在のコンボ数を取得します。
+    /// </summary>
     public int CurrentCombo { get; private set; } = 0;
     
     [SerializeField] private TextMeshProUGUI scoreText = default;
@@ -13,17 +23,43 @@ public class ScoreManager : MonoBehaviour
 
     private const string HighScoreKey = "HighScore";
     private const string LastScoreKey = "LastScore";
+    private const string TotalTapsKey = "TotalTaps";
+    private const string SuccessfulTapsKey = "SuccessfulTaps";
+    private const string SpawnedTargetsKey = "SpawnedTargets";
+    private const string BackgroundPanelName = "BackgroundPanel";
+    private const string ScorePrefix = "SCORE: ";
+    private const string ComboSuffix = " COMBO!";
+    private const string EmptyString = "";
 
-    // 統計記録用のプロパティ
+    /// <summary>
+    /// 合計タップ数を取得します。
+    /// </summary>
     public int TotalTaps { get; private set; } = 0;
+
+    /// <summary>
+    /// 成功したタップの合計数を取得します。
+    /// </summary>
     public int SuccessfulTaps { get; private set; } = 0;
+
+    /// <summary>
+    /// スポーンした的の合計数を取得します。
+    /// </summary>
     public int SpawnedTargets { get; private set; } = 0;
 
     // --- 設定値（マジックナンバー排除） ---
     private const int MissPenalty = 50;
-    private const float ComboMultiplierStep = 0.1f; // 1コンボあたりの倍率上昇値
-    private const int FeverMultiplier = 2;          // フィーバー中の獲得スコア倍率
+    private const float ComboMultiplierStep = 0.1f; 
+    private const int FeverMultiplier = 2;          
+    private const float BaseMultiplier = 1.0f;
+    private const int MinimumComboDisplayThreshold = 2;
+    private const int DefaultScore = 0;
+    private const float CenterScreenDivisor = 2f;
+    private const float ShakeDuration = 0.2f;
+    private const float ShakeMagnitude = 10f;
 
+    /// <summary>
+    /// スコアマネージャーを初期化し、UIと入力トリガーを設定します。
+    /// </summary>
     private void Start()
     {
         UpdateScoreUI(false);
@@ -33,37 +69,52 @@ public class ScoreManager : MonoBehaviour
         Canvas canvas = GetComponentInParent<Canvas>();
         if (canvas != null)
         {
-            Transform bgPanel = canvas.transform.Find("BackgroundPanel");
-            if (bgPanel != null)
+            Transform backgroundPanel = canvas.transform.Find(BackgroundPanelName);
+            if (backgroundPanel != null)
             {
-                EventTrigger trigger = bgPanel.gameObject.GetComponent<EventTrigger>();
-                if (trigger == null) trigger = bgPanel.gameObject.AddComponent<EventTrigger>();
+                EventTrigger trigger = backgroundPanel.gameObject.GetComponent<EventTrigger>();
+                if (trigger == null) 
+                {
+                    trigger = backgroundPanel.gameObject.AddComponent<EventTrigger>();
+                }
                 
                 EventTrigger.Entry entry = new EventTrigger.Entry();
                 entry.eventID = EventTriggerType.PointerDown;
                 entry.callback.AddListener((data) => { 
-                    PointerEventData ped = data as PointerEventData;
-                    if (ped != null) MissTap(ped.position);
-                    else MissTap();
+                    PointerEventData pointerEventData = data as PointerEventData;
+                    if (pointerEventData != null) 
+                    {
+                        MissTap(pointerEventData.position);
+                    }
+                    else 
+                    {
+                        MissTap();
+                    }
                 });
                 trigger.triggers.Add(entry);
             }
         }
     }
-    // 的を叩いた際にスコアを加算します。コンボ倍率、フィーバー倍率がそれぞれ乗算されます。
-    public void AddScore(int point, Vector2 sourcePos = default)
+
+    /// <summary>
+    /// 的を叩いた際にスコアを加算します。コンボ倍率、フィーバー倍率がそれぞれ乗算されます。
+    /// </summary>
+    public void AddScore(int point, Vector2 sourcePosition = default)
     {
-        if (point < 0)
+        if (point < DefaultScore)
         {
             // ボムタップ時などのマイナススコアはミスとして扱いコンボをリセット
             if (ScreenCrackManager.Instance != null)
             {
-                if (sourcePos == default) sourcePos = new Vector2(Screen.width / 2f, Screen.height / 2f);
-                ScreenCrackManager.Instance.AddMissCrack(sourcePos);
+                if (sourcePosition == default) 
+                {
+                    sourcePosition = new Vector2(Screen.width / CenterScreenDivisor, Screen.height / CenterScreenDivisor);
+                }
+                ScreenCrackManager.Instance.AddMissCrack(sourcePosition);
             }
-            CurrentCombo = 0;
+            CurrentCombo = DefaultScore;
             TotalTaps++;
-            CurrentScore = Mathf.Max(0, CurrentScore + point);
+            CurrentScore = Mathf.Max(DefaultScore, CurrentScore + point);
             UpdateScoreUI(false);
             UpdateComboUI();
             return;
@@ -72,7 +123,7 @@ public class ScoreManager : MonoBehaviour
         CurrentCombo++;
         
         // コンボ倍率の計算：基礎倍率 1.0 に、コンボ数に応じた上昇値を加算
-        float comboMultiplier = 1.0f + CurrentCombo * ComboMultiplierStep;
+        float comboMultiplier = BaseMultiplier + CurrentCombo * ComboMultiplierStep;
         int finalPoint = Mathf.RoundToInt(point * comboMultiplier);
 
         // フィーバーモード中は獲得スコアを指定倍率に増加
@@ -94,28 +145,37 @@ public class ScoreManager : MonoBehaviour
             FeverManager.Instance.CheckFever(CurrentCombo);
         }
     }
-    // 的がスポーンした際、理論タップ数算出のために出現数を加算します。
+
+    /// <summary>
+    /// 的がスポーンした際、理論タップ数算出のために出現数を加算します。
+    /// </summary>
     public void IncrementSpawnedTargets()
     {
         SpawnedTargets++;
     }
-    // 的以外の背景をタップした際、スコアを減算してコンボをリセットします。
+
+    /// <summary>
+    /// 的以外の背景をタップした際、スコアを減算してコンボをリセットします。
+    /// </summary>
     public void MissTap()
     {
-        MissTap(new Vector2(Screen.width / 2f, Screen.height / 2f));
+        MissTap(new Vector2(Screen.width / CenterScreenDivisor, Screen.height / CenterScreenDivisor));
     }
 
-    public void MissTap(Vector2 screenPos)
+    /// <summary>
+    /// 指定された画面位置でのミスタップ処理を行います。
+    /// </summary>
+    public void MissTap(Vector2 screenPosition)
     {
         if (ScreenCrackManager.Instance != null)
         {
-            ScreenCrackManager.Instance.AddMissCrack(screenPos);
+            ScreenCrackManager.Instance.AddMissCrack(screenPosition);
         }
 
         TotalTaps++;
-        CurrentCombo = 0;
+        CurrentCombo = DefaultScore;
         
-        CurrentScore = Mathf.Max(0, CurrentScore - MissPenalty);
+        CurrentScore = Mathf.Max(DefaultScore, CurrentScore - MissPenalty);
         
         UpdateScoreUI(false);
         UpdateComboUI();
@@ -128,20 +188,26 @@ public class ScoreManager : MonoBehaviour
 
         if (ScreenShaker.Instance != null)
         {
-            ScreenShaker.Instance.TriggerShake(0.2f, 10f);
+            ScreenShaker.Instance.TriggerShake(ShakeDuration, ShakeMagnitude);
         }
     }
-    // 的がタップされずに時間切れ（自然消滅）した際、コンボをリセットします。
+
+    /// <summary>
+    /// 的がタップされずに時間切れ（自然消滅）した際の処理を行います。
+    /// </summary>
     public void OnTargetExpired(TargetType type)
     {
         // ユーザーの要望により、的が時間切れで自然消滅した場合はコンボを継続（リセットしない）
     }
-    // スコアUIテキスト表示を更新し、必要に応じてポップ拡縮アニメーションを実行します。
+
+    /// <summary>
+    /// スコアUIテキスト表示を更新し、必要に応じてポップ拡縮アニメーションを実行します。
+    /// </summary>
     private void UpdateScoreUI(bool triggerJuice)
     {
         if (scoreText != null)
         {
-            scoreText.text = "SCORE: " + CurrentScore;
+            scoreText.text = ScorePrefix + CurrentScore;
         }
 
         if (triggerJuice && scoreTextJuicer != null)
@@ -149,30 +215,36 @@ public class ScoreManager : MonoBehaviour
             scoreTextJuicer.TriggerJuice();
         }
     }
-    // コンボUIテキスト表示を更新します。
+
+    /// <summary>
+    /// コンボUIテキスト表示を更新します。
+    /// </summary>
     private void UpdateComboUI()
     {
         if (comboText != null)
         {
-            if (CurrentCombo >= 2)
+            if (CurrentCombo >= MinimumComboDisplayThreshold)
             {
-                comboText.text = CurrentCombo + " COMBO!";
+                comboText.text = CurrentCombo + ComboSuffix;
             }
             else
             {
-                comboText.text = "";
+                comboText.text = EmptyString;
             }
         }
     }
-    // ゲーム終了時、リザルト画面表示用の一時データ、および累積統計をPlayerPrefsにセーブします。
+
+    /// <summary>
+    /// ゲーム終了時、リザルト画面表示用の一時データ、および累積統計をPlayerPrefsにセーブします。
+    /// </summary>
     public void SaveScore()
     {
         PlayerPrefs.SetInt(LastScoreKey, CurrentScore);
-        PlayerPrefs.SetInt("TotalTaps", TotalTaps);
-        PlayerPrefs.SetInt("SuccessfulTaps", SuccessfulTaps);
-        PlayerPrefs.SetInt("SpawnedTargets", SpawnedTargets);
+        PlayerPrefs.SetInt(TotalTapsKey, TotalTaps);
+        PlayerPrefs.SetInt(SuccessfulTapsKey, SuccessfulTaps);
+        PlayerPrefs.SetInt(SpawnedTargetsKey, SpawnedTargets);
 
-        int highScore = PlayerPrefs.GetInt(HighScoreKey, 0);
+        int highScore = PlayerPrefs.GetInt(HighScoreKey, DefaultScore);
         if (CurrentScore > highScore)
         {
             PlayerPrefs.SetInt(HighScoreKey, CurrentScore);

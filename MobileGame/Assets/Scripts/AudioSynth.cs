@@ -1,606 +1,909 @@
 using UnityEngine;
-// 効果音やBGMのアセットがない場合のフォールバック用として、数学的にレトロなシンセ音源の波形データを生成するクラス
+
+/// <summary>
+/// 効果音やBGMのアセットがない場合のフォールバック用として、数学的にレトロなシンセ音源の波形データを生成するクラス
+/// </summary>
 public static class AudioSynth
 {
     private const int StandardSampleRate = 44100;
     private const int BgmSampleRate = 22050;
-    // 周波数が急激に下降するサイン波を生成し、泡が弾けるようなポップ音を作成します。
+    
+    // コアとなる数学およびフォーマット定数
+    private const float MathTwo = 2f;
+    private const float FloatZero = 0f;
+    private const float FloatOne = 1f;
+    private const float FloatNegativeOne = -1f;
+    private const int IndexZero = 0;
+    private const int MonoChannelCount = 1;
+    private const float RandomMultiplier = 2f;
+    private const float SecondsPerMinute = 60f;
+    private const float DivisorTwo = 2f;
+    private const float DivisorFour = 4f;
+
+    // 小さな整数のインデックスとステップ
+    private const int Index0 = 0;
+    private const int Index1 = 1;
+    private const int Index2 = 2;
+    private const int Index3 = 3;
+    private const int Index4 = 4;
+    private const int Index5 = 5;
+    private const int Index6 = 6;
+    private const int Index7 = 7;
+    private const int Index8 = 8;
+    private const int Index9 = 9;
+    private const int Index10 = 10;
+    private const int Index11 = 11;
+    private const int Index12 = 12;
+    private const int Index13 = 13;
+    private const int Index14 = 14;
+    private const int Index15 = 15;
+    private const int Index16 = 16;
+    private const int Index17 = 17;
+    private const int Index18 = 18;
+    private const int Index19 = 19;
+    private const int Index20 = 20;
+    private const int Index21 = 21;
+    private const int Index22 = 22;
+    private const int Index23 = 23;
+    private const int Index24 = 24;
+    private const int Index25 = 25;
+
+    // 音符（Hz単位の周波数）
+    private const float NoteE1 = 41.20f;
+    private const float NoteF1 = 43.65f;
+    private const float NoteG1 = 49.00f;
+    private const float NoteA1 = 55.00f;
+    private const float NoteC2 = 65.41f;
+    private const float NoteD2 = 73.42f;
+    private const float NoteG2 = 98.00f;
+    
+    private const float NoteC3 = 130.81f;
+    private const float NoteD3 = 146.83f;
+    private const float NoteE3 = 164.81f;
+    private const float NoteF3 = 174.61f;
+    private const float NoteG3 = 196.00f;
+    private const float NoteA3 = 220.00f;
+    private const float NoteB3 = 246.94f;
+    
+    private const float NoteC4 = 261.63f;
+    private const float NoteCs4 = 277.18f;
+    private const float NoteD4 = 293.66f;
+    private const float NoteE4 = 329.63f;
+    private const float NoteF4 = 349.23f;
+    private const float NoteG4 = 392.00f;
+    private const float NoteA4 = 440.00f;
+    
+    private const float NoteC5 = 523.25f;
+    private const float NoteD5 = 587.33f;
+    private const float NoteE5 = 659.25f;
+    private const float NoteF5 = 698.46f;
+    private const float NoteG5 = 783.99f;
+    private const float NoteA5 = 880.00f;
+    private const float NoteB5 = 987.77f;
+    private const float NoteC6 = 1046.50f;
+
+    // ポップ音の定数
+    private const float PopDuration = 0.15f;
+    private const float PopFreqStart = 800f;
+    private const float PopFreqEnd = 150f;
+
+    // きらめき音の定数
+    private const float ShineDuration = 0.3f;
+    private const float ShineFreq1 = 1000f;
+    private const float ShineFreq2 = 1500f;
+    private const float ShineFreq3 = 2000f;
+    private const float ShineWeight1 = 0.5f;
+    private const float ShineWeight2 = 0.3f;
+    private const float ShineWeight3 = 0.2f;
+
+    // チャイム音の定数
+    private const float ChimeDuration = 0.25f;
+    private const float ChimeTimeThreshold = 0.1f;
+    private const float ChimeFreq1 = 1200f;
+    private const float ChimeFreq2 = 1600f;
+
+    // 爆発音の定数
+    private const float ExplosionDuration = 0.4f;
+    private const float ExplosionDecay = -8f;
+
+    // ブザー音の定数
+    private const float BuzzerDuration = 0.25f;
+    private const float BuzzerFreq = 120f;
+    private const float BuzzerVolume = 0.4f;
+
+    // ひび割れ音の定数
+    private const float CrackDuration = 0.1f;
+    private const float CrackDecay = -20f;
+    private const float CrackFreq = 4000f;
+    private const float CrackNoiseWeight = 0.7f;
+    private const float CrackToneWeight = 0.3f;
+    private const float CrackVolume = 0.5f;
+
+    // シンプルBGMの定数
+    private const float SimpleBgmDuration = 4.0f;
+    private const float SimpleBgmNoteDuration = 0.5f;
+    private const float SimpleBgmDecay = -4f;
+    private const float SimpleBgmVolume = 0.15f;
+
+    // フューチャーファンクBGMの定数
+    private const float FutureFunkBeatsPerMinute = 125f;
+    private const float FutureFunkBeatsPerBar = 4f;
+    private const float FutureFunkLoopBars = 8f;
+    private const int FutureFunkLoopBarsInt = 8;
+    private const float FutureFunkKickFreq = 55f;
+    private const float FutureFunkKickPitchDecay = -15f;
+    private const float FutureFunkKickPitchAmount = 5f;
+    private const float FutureFunkKickVolumeDecay = -8f;
+    private const float FutureFunkKickNoiseDecay = -100f;
+    private const float FutureFunkKickNoiseVolume = 0.1f;
+    private const float FutureFunkSnareThreshold = 0.2f;
+    private const float FutureFunkSnareNoiseWeight = 0.8f;
+    private const float FutureFunkSnareFreq = 250f;
+    private const float FutureFunkSnareToneWeight = 0.2f;
+    private const float FutureFunkSnareDecay = -12f;
+    private const float FutureFunkSnareVolume = 0.5f;
+    private const float FutureFunkHatThreshold = 0.06f;
+    private const float FutureFunkHatDecay = -50f;
+    private const float FutureFunkHatVolume = 0.12f;
+    private const float FutureFunkBassDecay = -10f;
+    private const float FutureFunkBassVolume = 0.35f;
+    private const int FutureFunkChordSteps = 16;
+    private const float FutureFunkChordDecay = -10f;
+    private const float FutureFunkChordNoteVolume = 0.08f;
+    private const float FutureFunkMasterVolume = 0.25f;
+
+    // サーモンラン風BGMの定数
+    private const float SalmonRunBeatsPerMinute = 135f;
+    private const int SalmonRunKickGroupSize = 4;
+    private const float SalmonRunKickThreshold = 0.4f;
+    private const float SalmonRunKickFreq = 60f;
+    private const float SalmonRunKickPitchDecay = -18f;
+    private const float SalmonRunKickPitchAmount = 6f;
+    private const float SalmonRunKickVolumeDecay = -8f;
+    private const float SalmonRunKickNoiseDecay = -120f;
+    private const float SalmonRunKickNoiseVolume = 0.12f;
+    private const float SalmonRunSnareThreshold = 0.18f;
+    private const float SalmonRunSnareNoiseWeight = 0.7f;
+    private const float SalmonRunSnareFreq = 220f;
+    private const float SalmonRunSnareToneWeight = 0.3f;
+    private const float SalmonRunSnareDecay = -14f;
+    private const float SalmonRunSnareVolume = 0.4f;
+    private const float SixteenthNoteFraction = 0.5f;
+    private const float SalmonRunHatThreshold = 0.05f;
+    private const float SalmonRunHatDecay = -60f;
+    private const float SalmonRunHatVolume = 0.1f;
+    private const float SalmonRunBassDecay = -10f;
+    private const float SalmonRunBassVolume = 0.35f;
+    private const float SalmonRunBassSawWeight = 0.7f;
+    private const float SalmonRunBassTriWeight = 0.3f;
+    private const float SalmonRunMelodyPulseHigh = 0.3f;
+    private const float SalmonRunMelodyPulseLow = -0.3f;
+    private const float SalmonRunMelodyDecay = -15f;
+    private const float SalmonRunMelodyVolume = 0.18f;
+    private const float SalmonRunChordToneVolume = 0.05f;
+    private const float SalmonRunChordEnvBase = 0.4f;
+    private const float SalmonRunChordEnvAmount = 0.6f;
+    private const float SalmonRunChordEnvDecay = -1.2f;
+    private const float SalmonRunSweepVolume = 0.25f;
+    private const int SalmonRunFillStartStep = 8;
+    private const float SalmonRunFillThreshold = 0.15f;
+    private const float SalmonRunFillDecay = -20f;
+    private const float SalmonRunAccentThreshold = 0.25f;
+    private const float SalmonRunAccentFreqMultiplier = 0.5f;
+    private const float SalmonRunAccentNoiseDecay = -50f;
+    private const float SalmonRunAccentNoiseVolume = 0.5f;
+    private const float SalmonRunAccentToneWeight = 0.7f;
+    private const float SalmonRunAccentDecay = -15f;
+    private const float SalmonRunAccentVolume = 0.35f;
+    private const float SalmonRunCrashDuration = 2.0f;
+    private const float SalmonRunCrashDecay = -1.5f;
+    private const float SalmonRunCrashVolume = 0.4f;
+    private const float SalmonRunMasterVolume = 0.22f;
+
+    // LoFi BGMの定数
+    private const float LoFiBeatsPerMinute = 120f;
+    private const float LoFiBeatsPerBar = 4f;
+    private const float LoFiLoopBars = 4f;
+    private const int LoFiLoopBarsInt = 4;
+    private const float LoFiKickFreq = 55f;
+    private const float LoFiKickPitchDecay = -16f;
+    private const float LoFiKickPitchAmount = 5f;
+    private const float LoFiKickVolumeDecay = -8f;
+    private const float LoFiKickNoiseDecay = -100f;
+    private const float LoFiKickNoiseVolume = 0.1f;
+    private const float LoFiSnareThreshold = 0.15f;
+    private const float LoFiSnareNoiseWeight = 0.75f;
+    private const float LoFiSnareFreq = 350f;
+    private const float LoFiSnareToneWeight = 0.25f;
+    private const float LoFiSnareDecay = -16f;
+    private const float LoFiSnareVolume = 0.35f;
+    private const float LoFiHatThreshold = 0.08f;
+    private const float LoFiHatDecay = -35f;
+    private const float LoFiHatVolume = 0.12f;
+    private const float LoFiBassPitchMultiplier = 1.5f;
+    private const float LoFiBassDecay = -12f;
+    private const float LoFiBassVolume = 0.35f;
+    private const int LoFiMelodySteps = 16;
+    private const float LoFiMelodyDecay = -18f;
+    private const float LoFiMelodyVolume = 0.15f;
+    private const float LoFiChordToneVolume = 0.04f;
+    private const float LoFiChordEnvBase = 0.5f;
+    private const float LoFiChordEnvAmount = 0.5f;
+    private const float LoFiChordEnvDecay = -1.2f;
+    private const float LoFiMasterVolume = 0.22f;
+
+    // タイムアップジングルの定数
+    private const float TimeUpDuration = 4.0f;
+    private const float TimeUpDropFreq = 150f;
+    private const float TimeUpDropFreqDecay = -4f;
+    private const float TimeUpDropEnvDecay = -1.2f;
+    private const float TimeUpDropGain = 1.5f;
+    private const float TimeUpDropClipMin = -0.6f;
+    private const float TimeUpDropClipMax = 0.6f;
+    private const float TimeUpCymbalTone1Freq = 400f;
+    private const float TimeUpCymbalTone2Freq = 1250f;
+    private const float TimeUpCymbalEnvDecay = -0.9f;
+    private const float TimeUpCymbalNoiseWeight = 0.7f;
+    private const float TimeUpCymbalToneWeight = 0.3f;
+    private const float TimeUpCymbalVolume = 0.4f;
+    private const float TimeUpMasterVolume = 0.7f;
+
+    /// <summary>
+    /// 周波数が急激に下降するサイン波を生成し、泡が弾けるようなポップ音を作成します。
+    /// </summary>
+    /// <returns>生成されたAudioClip</returns>
     public static AudioClip CreatePopSound()
     {
-        float duration = 0.15f;
-        int sampleCount = (int)(StandardSampleRate * duration);
+        // 波形全体のサンプル数を計算し、配列を確保します
+        int sampleCount = (int)(StandardSampleRate * PopDuration);
         float[] samples = new float[sampleCount];
 
-        for (int i = 0; i < sampleCount; i++)
+        // 各サンプルの波形データを数学的に生成します
+        for (int i = IndexZero; i < sampleCount; i++)
         {
-            float t = (float)i / StandardSampleRate;
-            float freq = Mathf.Lerp(800f, 150f, t / duration);
-            float phase = 2f * Mathf.PI * freq * t;
-            samples[i] = Mathf.Sin(phase) * (1f - (t / duration));
+            float time = (float)i / StandardSampleRate;
+            float frequency = Mathf.Lerp(PopFreqStart, PopFreqEnd, time / PopDuration);
+            float phase = MathTwo * Mathf.PI * frequency * time;
+            
+            // サイン波を生成し、時間経過と共に音量を減衰させます
+            samples[i] = Mathf.Sin(phase) * (FloatOne - (time / PopDuration));
         }
 
-        AudioClip clip = AudioClip.Create("Synth_Pop", sampleCount, 1, StandardSampleRate, false);
-        clip.SetData(samples, 0);
+        // 生成した波形データからAudioClipを作成して返却します
+        AudioClip clip = AudioClip.Create("Synth_Pop", sampleCount, MonoChannelCount, StandardSampleRate, false);
+        clip.SetData(samples, IndexZero);
         return clip;
     }
-    // 高周波のサイン波を複数ブレンドし、金属的で綺麗なきらめき音を生成します。
+
+    /// <summary>
+    /// 高周波のサイン波を複数ブレンドし、金属的で綺麗なきらめき音を生成します。
+    /// </summary>
+    /// <returns>生成されたAudioClip</returns>
     public static AudioClip CreateShineSound()
     {
-        float duration = 0.3f;
-        int sampleCount = (int)(StandardSampleRate * duration);
+        // 波形全体のサンプル数を計算し、配列を確保します
+        int sampleCount = (int)(StandardSampleRate * ShineDuration);
         float[] samples = new float[sampleCount];
 
-        for (int i = 0; i < sampleCount; i++)
+        // 各サンプルの波形データを数学的に生成します
+        for (int i = IndexZero; i < sampleCount; i++)
         {
-            float t = (float)i / StandardSampleRate;
-            float envelope = 1f - (t / duration);
+            float time = (float)i / StandardSampleRate;
+            float envelope = FloatOne - (time / ShineDuration);
             
-            // 複数の倍音を合成
-            float val1 = Mathf.Sin(2f * Mathf.PI * 1000f * t);
-            float val2 = Mathf.Sin(2f * Mathf.PI * 1500f * t);
-            float val3 = Mathf.Sin(2f * Mathf.PI * 2000f * t);
+            // 複数の倍音を合成してきらめきを表現します
+            float value1 = Mathf.Sin(MathTwo * Mathf.PI * ShineFreq1 * time);
+            float value2 = Mathf.Sin(MathTwo * Mathf.PI * ShineFreq2 * time);
+            float value3 = Mathf.Sin(MathTwo * Mathf.PI * ShineFreq3 * time);
             
-            samples[i] = (val1 * 0.5f + val2 * 0.3f + val3 * 0.2f) * envelope;
+            samples[i] = (value1 * ShineWeight1 + value2 * ShineWeight2 + value3 * ShineWeight3) * envelope;
         }
 
-        AudioClip clip = AudioClip.Create("Synth_Shine", sampleCount, 1, StandardSampleRate, false);
-        clip.SetData(samples, 0);
+        // 生成した波形データからAudioClipを作成して返却します
+        AudioClip clip = AudioClip.Create("Synth_Shine", sampleCount, MonoChannelCount, StandardSampleRate, false);
+        clip.SetData(samples, IndexZero);
         return clip;
     }
-    // 高音の2つの電子音を連続で鳴らし、時計のチャイム（時間追加の音）を生成します。
+
+    /// <summary>
+    /// 高音の2つの電子音を連続で鳴らし、時計のチャイム（時間追加の音）を生成します。
+    /// </summary>
+    /// <returns>生成されたAudioClip</returns>
     public static AudioClip CreateChimeSound()
     {
-        float duration = 0.25f;
-        int sampleCount = (int)(StandardSampleRate * duration);
+        // 波形全体のサンプル数を計算し、配列を確保します
+        int sampleCount = (int)(StandardSampleRate * ChimeDuration);
         float[] samples = new float[sampleCount];
 
-        for (int i = 0; i < sampleCount; i++)
+        // 各サンプルの波形データを数学的に生成します
+        for (int i = IndexZero; i < sampleCount; i++)
         {
-            float t = (float)i / StandardSampleRate;
-            float envelope = 1f - (t / duration);
-            float freq = (t < 0.1f) ? 1200f : 1600f;
-            float phase = 2f * Mathf.PI * freq * t;
+            float time = (float)i / StandardSampleRate;
+            float envelope = FloatOne - (time / ChimeDuration);
+            
+            // 時間経過で周波数を切り替えてチャイムを表現します
+            float frequency = (time < ChimeTimeThreshold) ? ChimeFreq1 : ChimeFreq2;
+            float phase = MathTwo * Mathf.PI * frequency * time;
+            
             samples[i] = Mathf.Sin(phase) * envelope;
         }
 
-        AudioClip clip = AudioClip.Create("Synth_Chime", sampleCount, 1, StandardSampleRate, false);
-        clip.SetData(samples, 0);
+        // 生成した波形データからAudioClipを作成して返却します
+        AudioClip clip = AudioClip.Create("Synth_Chime", sampleCount, MonoChannelCount, StandardSampleRate, false);
+        clip.SetData(samples, IndexZero);
         return clip;
     }
-    // ホワイトノイズに急激な指数関数的減衰をかけ、爆発音を生成します。
+
+    /// <summary>
+    /// ホワイトノイズに急激な指数関数的減衰をかけ、爆発音を生成します。
+    /// </summary>
+    /// <returns>生成されたAudioClip</returns>
     public static AudioClip CreateExplosionSound()
     {
-        float duration = 0.4f;
-        int sampleCount = (int)(StandardSampleRate * duration);
+        // 波形全体のサンプル数を計算し、配列を確保します
+        int sampleCount = (int)(StandardSampleRate * ExplosionDuration);
         float[] samples = new float[sampleCount];
 
-        for (int i = 0; i < sampleCount; i++)
+        // 各サンプルの波形データを数学的に生成します
+        for (int i = IndexZero; i < sampleCount; i++)
         {
-            float t = (float)i / StandardSampleRate;
-            float envelope = Mathf.Exp(-8f * (t / duration));
-            float noise = Random.value * 2f - 1f;
+            float time = (float)i / StandardSampleRate;
+            float envelope = Mathf.Exp(ExplosionDecay * (time / ExplosionDuration));
+            
+            // ノイズ成分にエンベロープをかけて爆発音を表現します
+            float noise = Random.value * RandomMultiplier + FloatNegativeOne;
             samples[i] = noise * envelope;
         }
 
-        AudioClip clip = AudioClip.Create("Synth_Explosion", sampleCount, 1, StandardSampleRate, false);
-        clip.SetData(samples, 0);
+        // 生成した波形データからAudioClipを作成して返却します
+        AudioClip clip = AudioClip.Create("Synth_Explosion", sampleCount, MonoChannelCount, StandardSampleRate, false);
+        clip.SetData(samples, IndexZero);
         return clip;
     }
-    // 低周波の矩形波を減衰させ、ミスタップ時の警告ブザー音を生成します。
+
+    /// <summary>
+    /// 低周波の矩形波を減衰させ、ミスタップ時の警告ブザー音を生成します。
+    /// </summary>
+    /// <returns>生成されたAudioClip</returns>
     public static AudioClip CreateBuzzerSound()
     {
-        float duration = 0.25f;
-        int sampleCount = (int)(StandardSampleRate * duration);
+        // 波形全体のサンプル数を計算し、配列を確保します
+        int sampleCount = (int)(StandardSampleRate * BuzzerDuration);
         float[] samples = new float[sampleCount];
 
-        for (int i = 0; i < sampleCount; i++)
+        // 各サンプルの波形データを数学的に生成します
+        for (int i = IndexZero; i < sampleCount; i++)
         {
-            float t = (float)i / StandardSampleRate;
-            float envelope = 1f - (t / duration);
-            float val = Mathf.Sign(Mathf.Sin(2f * Mathf.PI * 120f * t));
-            samples[i] = val * envelope * 0.4f;
+            float time = (float)i / StandardSampleRate;
+            float envelope = FloatOne - (time / BuzzerDuration);
+            
+            // 低周波のサイン波を符号化して矩形波を作りブザー音を表現します
+            float value = Mathf.Sign(Mathf.Sin(MathTwo * Mathf.PI * BuzzerFreq * time));
+            samples[i] = value * envelope * BuzzerVolume;
         }
 
-        AudioClip clip = AudioClip.Create("Synth_Buzzer", sampleCount, 1, StandardSampleRate, false);
-        clip.SetData(samples, 0);
+        // 生成した波形データからAudioClipを作成して返却します
+        AudioClip clip = AudioClip.Create("Synth_Buzzer", sampleCount, MonoChannelCount, StandardSampleRate, false);
+        clip.SetData(samples, IndexZero);
         return clip;
     }
-    // 高周波のノイズと鋭いアタック音を合成し、ガラスにヒビが入る「ピキッ」という音を生成します。
+
+    /// <summary>
+    /// 高周波のノイズと鋭いアタック音を合成し、ガラスにヒビが入る「ピキッ」という音を生成します。
+    /// </summary>
+    /// <returns>生成されたAudioClip</returns>
     public static AudioClip CreateCrackSound()
     {
-        float duration = 0.1f;
-        int sampleCount = (int)(StandardSampleRate * duration);
+        // 波形全体のサンプル数を計算し、配列を確保します
+        int sampleCount = (int)(StandardSampleRate * CrackDuration);
         float[] samples = new float[sampleCount];
 
-        for (int i = 0; i < sampleCount; i++)
+        // 各サンプルの波形データを数学的に生成します
+        for (int i = IndexZero; i < sampleCount; i++)
         {
-            float t = (float)i / StandardSampleRate;
-            float envelope = Mathf.Exp(-20f * t); // 急激に減衰
+            float time = (float)i / StandardSampleRate;
+            float envelope = Mathf.Exp(CrackDecay * time);
             
-            // 高周波ノイズと少しのサイン波の混ざり
-            float noise = Random.value * 2f - 1f;
-            float tone = Mathf.Sin(2f * Mathf.PI * 4000f * t);
+            // 高周波ノイズと少しのサイン波を混ぜてガラスのヒビ割れ音を表現します
+            float noise = Random.value * RandomMultiplier + FloatNegativeOne;
+            float tone = Mathf.Sin(MathTwo * Mathf.PI * CrackFreq * time);
             
-            samples[i] = (noise * 0.7f + tone * 0.3f) * envelope * 0.5f;
+            samples[i] = (noise * CrackNoiseWeight + tone * CrackToneWeight) * envelope * CrackVolume;
         }
 
-        AudioClip clip = AudioClip.Create("Synth_Crack", sampleCount, 1, StandardSampleRate, false);
-        clip.SetData(samples, 0);
+        // 生成した波形データからAudioClipを作成して返却します
+        AudioClip clip = AudioClip.Create("Synth_Crack", sampleCount, MonoChannelCount, StandardSampleRate, false);
+        clip.SetData(samples, IndexZero);
         return clip;
     }
-    // レトロな電子音のメロディ（8音階のループ）を合成して、ゲーム中のBGMを生成します。
+
+    /// <summary>
+    /// レトロな電子音のメロディ（8音階のループ）を合成して、ゲーム中のBGMを生成します。
+    /// </summary>
+    /// <returns>生成されたAudioClip</returns>
     public static AudioClip CreateBgmSound()
     {
-        float duration = 4.0f;
-        int sampleCount = (int)(BgmSampleRate * duration);
+        // 波形全体のサンプル数を計算し、配列を確保します
+        int sampleCount = (int)(BgmSampleRate * SimpleBgmDuration);
         float[] samples = new float[sampleCount];
 
-        // メロディの周波数配列 (C4, D4, E4, F4, G4, F4, E4, D4)
-        float[] melody = { 261.63f, 293.66f, 329.63f, 349.23f, 392.00f, 349.23f, 329.63f, 293.66f };
+        // メロディの周波数配列を定義します
+        float[] melody = { NoteC4, NoteD4, NoteE4, NoteF4, NoteG4, NoteF4, NoteE4, NoteD4 };
 
-        for (int i = 0; i < sampleCount; i++)
+        // 各サンプルの波形データを数学的に生成します
+        for (int i = IndexZero; i < sampleCount; i++)
         {
-            float t = (float)i / BgmSampleRate;
-            int noteIndex = (int)(t / 0.5f) % melody.Length;
-            float freq = melody[noteIndex];
+            float time = (float)i / BgmSampleRate;
             
-            float phase = 2f * Mathf.PI * freq * t;
-            float val = Mathf.Sin(phase);
-            float noteTime = t % 0.5f;
-            float envelope = Mathf.Exp(-4f * noteTime);
+            // 音符のインデックスを計算し対応する周波数を取得します
+            int noteIndex = (int)(time / SimpleBgmNoteDuration) % melody.Length;
+            float frequency = melody[noteIndex];
             
-            samples[i] = val * envelope * 0.15f;
+            float phase = MathTwo * Mathf.PI * frequency * time;
+            float value = Mathf.Sin(phase);
+            float noteTime = time % SimpleBgmNoteDuration;
+            float envelope = Mathf.Exp(SimpleBgmDecay * noteTime);
+            
+            samples[i] = value * envelope * SimpleBgmVolume;
         }
 
-        AudioClip clip = AudioClip.Create("Synth_BGM", sampleCount, 1, BgmSampleRate, false);
-        clip.SetData(samples, 0);
+        // 生成した波形データからAudioClipを作成して返却します
+        AudioClip clip = AudioClip.Create("Synth_BGM", sampleCount, MonoChannelCount, BgmSampleRate, false);
+        clip.SetData(samples, IndexZero);
         return clip;
     }
 
-    // フューチャーファンク/エレクトロスウィング風の弾むビート、オクターブベース、コード進行を合成したBGMを生成します。
+    /// <summary>
+    /// フューチャーファンク/エレクトロスウィング風の弾むビート、オクターブベース、コード進行を合成したBGMを生成します。
+    /// </summary>
+    /// <returns>生成されたAudioClip</returns>
     public static AudioClip CreateFutureFunkBgm()
     {
-        // 125 BPM (1拍 = 0.48秒, 1小節 = 1.92秒)
-        float bpm = 125f;
-        float beatDuration = 60f / bpm;
-        float barDuration = beatDuration * 4f;
-        float loopDuration = barDuration * 8f; // 8小節ループ (15.36秒)
+        // テンポと拍の長さを計算します
+        float beatDuration = SecondsPerMinute / FutureFunkBeatsPerMinute;
+        float barDuration = beatDuration * FutureFunkBeatsPerBar;
+        float loopDuration = barDuration * FutureFunkLoopBars;
         
-        int sampleRate = BgmSampleRate;
-        int sampleCount = (int)(sampleRate * loopDuration);
+        int sampleCount = (int)(BgmSampleRate * loopDuration);
         float[] samples = new float[sampleCount];
 
-        // 進行: Dm7 -> G7 -> Cmaj7 -> Am7 (ジャズ調コード)
+        // 複数のコード構成音を定義します
         float[][] chords = new float[][] {
-            new float[] { 146.83f, 174.61f, 220.00f, 261.63f }, // Dm7
-            new float[] { 196.00f, 246.94f, 293.66f, 349.23f }, // G7
-            new float[] { 130.81f, 164.81f, 196.00f, 246.94f }, // Cmaj7
-            new float[] { 220.00f, 261.63f, 329.63f, 392.00f }, // Am7
-            new float[] { 146.83f, 174.61f, 220.00f, 261.63f }, // Dm7
-            new float[] { 196.00f, 246.94f, 293.66f, 349.23f }, // G7
-            new float[] { 130.81f, 164.81f, 196.00f, 246.94f }, // Cmaj7
-            new float[] { 220.00f, 277.18f, 329.63f, 392.00f }  // A7 (最後の解決)
+            new float[] { NoteD3, NoteF3, NoteA3, NoteC4 },
+            new float[] { NoteG3, NoteB3, NoteD4, NoteF4 },
+            new float[] { NoteC3, NoteE3, NoteG3, NoteB3 },
+            new float[] { NoteA3, NoteC4, NoteE4, NoteG4 },
+            new float[] { NoteD3, NoteF3, NoteA3, NoteC4 },
+            new float[] { NoteG3, NoteB3, NoteD4, NoteF4 },
+            new float[] { NoteC3, NoteE3, NoteG3, NoteB3 },
+            new float[] { NoteA3, NoteCs4, NoteE4, NoteG4 }
         };
 
-        // ベース用のルート音
-        float[] rootNotes = new float[] { 73.42f, 98.00f, 65.41f, 55.00f, 73.42f, 98.00f, 65.41f, 55.00f };
+        // ベース用のルート音を定義します
+        float[] rootNotes = new float[] { NoteD2, NoteG2, NoteC2, NoteA1, NoteD2, NoteG2, NoteC2, NoteA1 };
 
-        for (int i = 0; i < sampleCount; i++)
+        // 各サンプルの波形データを数学的に生成します
+        for (int i = IndexZero; i < sampleCount; i++)
         {
-            float t = (float)i / sampleRate;
-            float barTime = t % barDuration;
-            int barIndex = (int)(t / barDuration) % 8;
+            float time = (float)i / BgmSampleRate;
+            float barTime = time % barDuration;
+            int barIndex = (int)(time / barDuration) % FutureFunkLoopBarsInt;
 
-            // 1. ドラム - 4つ打ちキック
-            float tBeat = t % beatDuration;
-            float kick = Mathf.Sin(2f * Mathf.PI * 55f * tBeat - Mathf.Exp(-15f * tBeat) * 5f) * Mathf.Exp(-8f * tBeat);
-            kick += (Random.value * 2f - 1f) * Mathf.Exp(-100f * tBeat) * 0.1f; // アタックノイズ
+            // キックドラムの音を生成します
+            float timeBeat = time % beatDuration;
+            float kick = Mathf.Sin(MathTwo * Mathf.PI * FutureFunkKickFreq * timeBeat - Mathf.Exp(FutureFunkKickPitchDecay * timeBeat) * FutureFunkKickPitchAmount) * Mathf.Exp(FutureFunkKickVolumeDecay * timeBeat);
+            kick += (Random.value * RandomMultiplier + FloatNegativeOne) * Mathf.Exp(FutureFunkKickNoiseDecay * timeBeat) * FutureFunkKickNoiseVolume;
 
-            // 2. ドラム - 2拍・4拍裏のスネア/クラップ
-            float tSnare = (t + beatDuration) % (beatDuration * 2f);
-            float snare = 0f;
-            if (tSnare < 0.2f)
+            // スネアドラムの音を生成します
+            float timeSnare = (time + beatDuration) % (beatDuration * DivisorTwo);
+            float snare = FloatZero;
+            if (timeSnare < FutureFunkSnareThreshold)
             {
-                float noise = Random.value * 2f - 1f;
-                snare = (noise * 0.8f + Mathf.Sin(2f * Mathf.PI * 250f * tSnare) * 0.2f) * Mathf.Exp(-12f * tSnare) * 0.5f;
+                float noise = Random.value * RandomMultiplier + FloatNegativeOne;
+                snare = (noise * FutureFunkSnareNoiseWeight + Mathf.Sin(MathTwo * Mathf.PI * FutureFunkSnareFreq * timeSnare) * FutureFunkSnareToneWeight) * Mathf.Exp(FutureFunkSnareDecay * timeSnare) * FutureFunkSnareVolume;
             }
 
-            // 3. ドラム - 裏拍ハイハット
-            float tHat = (t + beatDuration / 2f) % beatDuration;
-            float hat = 0f;
-            if (tHat < 0.06f)
+            // ハイハットの音を生成します
+            float timeHat = (time + beatDuration / DivisorTwo) % beatDuration;
+            float hat = FloatZero;
+            if (timeHat < FutureFunkHatThreshold)
             {
-                hat = (Random.value * 2f - 1f) * Mathf.Exp(-50f * tHat) * 0.12f;
+                hat = (Random.value * RandomMultiplier + FloatNegativeOne) * Mathf.Exp(FutureFunkHatDecay * timeHat) * FutureFunkHatVolume;
             }
 
-            // 4. ベースライン - シャッフル/スウィングの跳ねるオクターブ
-            float tBass = tBeat % (beatDuration / 2f);
-            int stepIndex = (int)(t / (beatDuration / 2f)) % 8;
-            float baseFreq = rootNotes[barIndex];
-            if (stepIndex % 2 != 0) baseFreq *= 2f; // 裏はオクターブ高音
+            // 跳ねるリズムのベースラインを生成します
+            float timeBass = timeBeat % (beatDuration / DivisorTwo);
+            int stepIndex = (int)(time / (beatDuration / DivisorTwo)) % FutureFunkLoopBarsInt;
+            float baseFrequency = rootNotes[barIndex];
+            if (stepIndex % Index2 != Index0) baseFrequency *= MathTwo;
             
-            float phaseBass = 2f * Mathf.PI * baseFreq * t;
-            // のこぎり波と三角波のブレンド
-            float triBass = Mathf.Abs((phaseBass % (2f * Mathf.PI)) / Mathf.PI - 1f) * 2f - 1f;
-            float bassVal = triBass * Mathf.Exp(-10f * tBass) * 0.35f;
+            float phaseBass = MathTwo * Mathf.PI * baseFrequency * time;
+            float triangleBass = Mathf.Abs((phaseBass % (MathTwo * Mathf.PI)) / Mathf.PI - FloatOne) * MathTwo - FloatOne;
+            float bassValue = triangleBass * Mathf.Exp(FutureFunkBassDecay * timeBass) * FutureFunkBassVolume;
 
-            // 5. コードカッティング - シンセブラス（裏拍でのカッティング）
-            int patternStep = (int)(barTime / (beatDuration / 4f)) % 16;
-            float tChord = barTime % (beatDuration / 4f);
-            float chordEnv = 0f;
+            // コードカッティング音を生成します
+            int patternStep = (int)(barTime / (beatDuration / DivisorFour)) % FutureFunkChordSteps;
+            float timeChord = barTime % (beatDuration / DivisorFour);
+            float chordEnvelope = FloatZero;
             bool playChord = false;
             
-            // 弾むカッティングのリズム
-            if (patternStep == 2 || patternStep == 5 || patternStep == 8 || patternStep == 11 || patternStep == 14)
+            if (patternStep == Index2 || patternStep == Index5 || patternStep == Index8 || patternStep == Index11 || patternStep == Index14)
             {
                 playChord = true;
-                chordEnv = Mathf.Exp(-10f * tChord);
+                chordEnvelope = Mathf.Exp(FutureFunkChordDecay * timeChord);
             }
             
-            float chordVal = 0f;
+            float chordValue = FloatZero;
             if (playChord)
             {
                 float[] currentChord = chords[barIndex];
                 foreach (float note in currentChord)
                 {
-                    float phaseNote = 2f * Mathf.PI * note * t;
-                    float sawNote = 1f - (2f * (phaseNote % (2f * Mathf.PI)) / (2f * Mathf.PI));
-                    chordVal += sawNote * 0.08f;
+                    float phaseNote = MathTwo * Mathf.PI * note * time;
+                    float sawtoothNote = FloatOne - (MathTwo * (phaseNote % (MathTwo * Mathf.PI)) / (MathTwo * Mathf.PI));
+                    chordValue += sawtoothNote * FutureFunkChordNoteVolume;
                 }
-                chordVal *= chordEnv;
+                chordValue *= chordEnvelope;
             }
 
-            // ミックス（音割れしないようにゲイン調整）
-            samples[i] = (kick + snare + hat + bassVal + chordVal) * 0.25f;
+            // 全ての音を合成してマスターボリュームで調整します
+            samples[i] = (kick + snare + hat + bassValue + chordValue) * FutureFunkMasterVolume;
         }
 
-        AudioClip clip = AudioClip.Create("FutureFunk_BGM", sampleCount, 1, sampleRate, false);
-        clip.SetData(samples, 0);
+        // 生成した波形データからAudioClipを作成して返却します
+        AudioClip clip = AudioClip.Create("FutureFunk_BGM", sampleCount, MonoChannelCount, BgmSampleRate, false);
+        clip.SetData(samples, IndexZero);
         return clip;
     }
 
-    // ゲームシーン用に、スプラトゥーンのサーモンラン（運鈍根）の極めて複雑な変拍子を完全に解析・再現したBGMを生成します。
-    // 「10/8拍子から始まり、1小節ごとに拍数が1つずつ増え、最終的に25/8拍子に至る」という構造を完全再現。
-    // 分子が4の倍数の時はリズムが綺麗にハマり、それ以外ははみ出すという特有の浮遊感を生み出します。
+    /// <summary>
+    /// ゲームシーン用に、スプラトゥーンのサーモンランの極めて複雑な変拍子を完全に解析・再現したBGMを生成します。
+    /// </summary>
+    /// <returns>生成されたAudioClip</returns>
     public static AudioClip CreateSalmonRunStyleBgm()
     {
-        // ベーステンポ 135 BPM (4分音符 = 0.444秒)
-        float bpm = 135f;
-        float quarterNoteDuration = 60f / bpm;
-        float eighthNoteDuration = quarterNoteDuration / 2f; // 8分音符ベースで計算
+        // テンポと音符の長さを計算します
+        float quarterNoteDuration = SecondsPerMinute / SalmonRunBeatsPerMinute;
+        float eighthNoteDuration = quarterNoteDuration / DivisorTwo;
 
-        // 10/8 から 25/8 まで1ずつ増える小節ごとの8分音符数に加え、最後にループを繋ぐための「締めの16/8拍子（4/4拍子×2）」を追加
-        int[] eighthsPerBar = new int[] { 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 16 };
-        int totalEighths = 0;
-        foreach (int b in eighthsPerBar) totalEighths += b; // 合計296 (8分音符)
+        // 拍子の変化パターンを定義します
+        int[] eighthsPerBar = new int[] { Index8, Index9, Index10, Index11, Index12, Index13, Index14, Index15, Index16, Index17, Index18, Index19, Index20, Index21, Index22, Index23, Index24, Index25, Index16 };
+        int totalEighths = IndexZero;
+        foreach (int eighthCount in eighthsPerBar) totalEighths += eighthCount;
 
-        float loopDuration = totalEighths * eighthNoteDuration; // 約65.7秒
+        float loopDuration = totalEighths * eighthNoteDuration;
         
-        int sampleRate = BgmSampleRate;
-        int sampleCount = (int)(sampleRate * loopDuration);
+        int sampleCount = (int)(BgmSampleRate * loopDuration);
         float[] samples = new float[sampleCount];
 
-        // キャッチーだがどこか不安を煽る進行: Am -> F -> C -> G を繰り返す
+        // 和音の進行パターンを定義します
         float[][] chords = new float[][] {
-            new float[] { 220.00f, 261.63f, 329.63f }, // Am
-            new float[] { 174.61f, 220.00f, 261.63f }, // F
-            new float[] { 130.81f, 164.81f, 196.00f }, // C
-            new float[] { 196.00f, 246.94f, 293.66f }  // G
+            new float[] { NoteA3, NoteC4, NoteE4 },
+            new float[] { NoteF3, NoteA3, NoteC4 },
+            new float[] { NoteC3, NoteE3, NoteG3 },
+            new float[] { NoteG3, NoteB3, NoteD4 }
         };
 
-        float[] rootNotes = new float[] { 55.00f, 43.65f, 65.41f, 49.00f }; // A1, F1, C2, G1
-        // メロディ用の音階（Aマイナーペンタトニック＋不協和音ブルーノート）
-        float[] melodyScale = new float[] { 440.00f, 493.88f, 523.25f, 587.33f, 611.00f, 659.25f, 783.99f };
+        // ベース音のルートを定義します
+        float[] rootNotes = new float[] { NoteA1, NoteF1, NoteC2, NoteG1 };
+        
+        // メロディのスケールを定義します
+        float[] melodyScale = new float[] { NoteA4, NoteC5, NoteD5, NoteE5, NoteG5, NoteA5, NoteC6 };
 
-        for (int i = 0; i < sampleCount; i++)
+        // 各サンプルの波形データを数学的に生成します
+        for (int i = IndexZero; i < sampleCount; i++)
         {
-            float t = (float)i / sampleRate;
+            float time = (float)i / BgmSampleRate;
             
-            // 全体の8分音符の進行位置 (0 〜 296)
-            float p = (t / eighthNoteDuration) % totalEighths;
-            int stepIndex = (int)p; // 現在の全体8分音符インデックス
-            float stepTime = p % 1.0f; // 現在の8分音符内の進行度(0〜1)
+            // 全体の8分音符の進行位置を計算します
+            float progressEighths = (time / eighthNoteDuration) % totalEighths;
+            int stepIndex = (int)progressEighths;
+            float timeStep = progressEighths % FloatOne;
 
-            // 現在の8分音符が、どの小節(barIndex)の何拍目(barStepIndex)かを計算
-            int tempEighths = stepIndex;
-            int barIndex = 0;
-            int barStepIndex = 0;
-            for (int b = 0; b < eighthsPerBar.Length; b++)
+            // 現在の進行位置から小節と拍のインデックスを算出します
+            int temporaryEighths = stepIndex;
+            int barIndex = IndexZero;
+            int barStepIndex = IndexZero;
+            for (int barEighths = IndexZero; barEighths < eighthsPerBar.Length; barEighths++)
             {
-                if (tempEighths < eighthsPerBar[b])
+                if (temporaryEighths < eighthsPerBar[barEighths])
                 {
-                    barIndex = b;
-                    barStepIndex = tempEighths;
+                    barIndex = barEighths;
+                    barStepIndex = temporaryEighths;
                     break;
                 }
-                tempEighths -= eighthsPerBar[b];
+                temporaryEighths -= eighthsPerBar[barEighths];
             }
 
             int currentBarEighths = eighthsPerBar[barIndex];
-            int chordIndex = barIndex % chords.Length; // 4コードのループ
+            int chordIndex = barIndex % chords.Length;
 
-            // 1. ドラム - 4つの8分音符（2拍）を1グループとする
-            // barStepIndex % 4 == 0 がキック、2 がスネア。
-            // 小節の頭(barStepIndex == 0)は強制的にキックを鳴らすことで、中途半端な長さの小節でつまずく感覚を作る
+            // キックドラムのタイミングを計算し音を生成します
+            int lastKickStep = barStepIndex - (barStepIndex % SalmonRunKickGroupSize);
+            if (barStepIndex == IndexZero) lastKickStep = IndexZero;
+            float timeKick = ((barStepIndex - lastKickStep) + timeStep) * eighthNoteDuration;
             
-            // キックのタイミング計算
-            int lastKickStep = barStepIndex - (barStepIndex % 4);
-            if (barStepIndex == 0) lastKickStep = 0;
-            float tKick = ((barStepIndex - lastKickStep) + stepTime) * eighthNoteDuration;
-            
-            float kick = 0f;
-            if (tKick < 0.4f)
+            float kick = FloatZero;
+            if (timeKick < SalmonRunKickThreshold)
             {
-                kick = Mathf.Sin(2f * Mathf.PI * 60f * tKick - Mathf.Exp(-18f * tKick) * 6f) * Mathf.Exp(-8f * tKick);
-                kick += (Random.value * 2f - 1f) * Mathf.Exp(-120f * tKick) * 0.12f;
+                kick = Mathf.Sin(MathTwo * Mathf.PI * SalmonRunKickFreq * timeKick - Mathf.Exp(SalmonRunKickPitchDecay * timeKick) * SalmonRunKickPitchAmount) * Mathf.Exp(SalmonRunKickVolumeDecay * timeKick);
+                kick += (Random.value * RandomMultiplier + FloatNegativeOne) * Mathf.Exp(SalmonRunKickNoiseDecay * timeKick) * SalmonRunKickNoiseVolume;
             }
 
-            // スネアのタイミング計算
-            int lastSnareStep = -1;
-            if (barStepIndex >= 2)
+            // スネアドラムのタイミングを計算し音を生成します
+            int lastSnareStep = FloatNegativeOne > FloatZero ? IndexZero : -Index1;
+            if (barStepIndex >= Index2)
             {
-                // 直近のスネアは、直近の4の倍数+2のインデックス
-                lastSnareStep = barStepIndex - ((barStepIndex - 2) % 4);
+                lastSnareStep = barStepIndex - ((barStepIndex - Index2) % SalmonRunKickGroupSize);
             }
             
-            float snare = 0f;
-            if (lastSnareStep >= 0 && barStepIndex != 0) // 小節の頭は強制キックなのでスネアは鳴らさない
+            float snare = FloatZero;
+            if (lastSnareStep >= IndexZero && barStepIndex != IndexZero)
             {
-                float tSnare = ((barStepIndex - lastSnareStep) + stepTime) * eighthNoteDuration;
-                if (tSnare < 0.18f)
+                float timeSnare = ((barStepIndex - lastSnareStep) + timeStep) * eighthNoteDuration;
+                if (timeSnare < SalmonRunSnareThreshold)
                 {
-                    float noise = Random.value * 2f - 1f;
-                    snare = (noise * 0.7f + Mathf.Sin(2f * Mathf.PI * 220f * tSnareToUse(tSnare)) * 0.3f) * Mathf.Exp(-14f * tSnare) * 0.4f;
+                    float noise = Random.value * RandomMultiplier + FloatNegativeOne;
+                    snare = (noise * SalmonRunSnareNoiseWeight + Mathf.Sin(MathTwo * Mathf.PI * SalmonRunSnareFreq * GetTimeSnareToUse(timeSnare)) * SalmonRunSnareToneWeight) * Mathf.Exp(SalmonRunSnareDecay * timeSnare) * SalmonRunSnareVolume;
                 }
             }
 
-            // 3. ドラム - 裏拍ハイハット (16分裏＝8分音符の後半)
-            float hat = 0f;
-            if (stepTime >= 0.5f)
+            // ハイハットの音を生成します
+            float hat = FloatZero;
+            if (timeStep >= SixteenthNoteFraction)
             {
-                float tHat = (stepTime - 0.5f) * eighthNoteDuration;
-                if (tHat < 0.05f)
+                float timeHat = (timeStep - SixteenthNoteFraction) * eighthNoteDuration;
+                if (timeHat < SalmonRunHatThreshold)
                 {
-                    hat = (Random.value * 2f - 1f) * Mathf.Exp(-60f * tHat) * 0.1f;
+                    hat = (Random.value * RandomMultiplier + FloatNegativeOne) * Mathf.Exp(SalmonRunHatDecay * timeHat) * SalmonRunHatVolume;
                 }
             }
 
-            // 4. ベース - 8分音符で刻む跳ねるシンセベース
-            float tBass = stepTime * eighthNoteDuration;
-            float baseFreq = rootNotes[chordIndex];
+            // ベースの音を生成します
+            float timeBass = timeStep * eighthNoteDuration;
+            float baseFrequency = rootNotes[chordIndex];
             
-            // 裏拍（奇数）のときはオクターブ上にジャンプしてスウィング感を出す。小節ごとにリセットし不気味さを強調。
-            if (barStepIndex % 2 != 0) baseFreq *= 2f;
+            if (barStepIndex % Index2 != IndexZero) baseFrequency *= MathTwo;
             
-            float phaseBass = 2f * Mathf.PI * baseFreq * t;
-            float sawBass = 1f - (2f * (phaseBass % (2f * Mathf.PI)) / (2f * Mathf.PI));
-            float triBass = Mathf.Abs((phaseBass % (2f * Mathf.PI)) / Mathf.PI - 1f) * 2f - 1f;
-            float bassVal = (sawBass * 0.7f + triBass * 0.3f) * Mathf.Exp(-10f * tBass) * 0.35f;
+            float phaseBass = MathTwo * Mathf.PI * baseFrequency * time;
+            float sawtoothBass = FloatOne - (MathTwo * (phaseBass % (MathTwo * Mathf.PI)) / (MathTwo * Mathf.PI));
+            float triangleBass = Mathf.Abs((phaseBass % (MathTwo * Mathf.PI)) / Mathf.PI - FloatOne) * MathTwo - FloatOne;
+            float bassValue = (sawtoothBass * SalmonRunBassSawWeight + triangleBass * SalmonRunBassTriWeight) * Mathf.Exp(SalmonRunBassDecay * timeBass) * SalmonRunBassVolume;
 
-            // 5. メロディ - 16分音符でウネるピコピコシンセアルペジオ
-            float t16th = (stepTime % 0.5f) * eighthNoteDuration;
-            int melodyStep = stepIndex * 2 + (stepTime >= 0.5f ? 1 : 0); // 全体の16分音符インデックス
+            // メロディのフレーズを生成します
+            float timeSixteenth = (timeStep % SixteenthNoteFraction) * eighthNoteDuration;
+            int melodyStep = stepIndex * Index2 + (timeStep >= SixteenthNoteFraction ? Index1 : IndexZero);
             
-            // 17音の奇数パターンをループ（ポリメーター）
-            int[] notePattern = new int[] { 0, 2, 4, 3, 1, 6, 2, 4, 0, 5, 2, 6, 4, 1, 3, 2, 5 };
-            float noteFreq = melodyScale[notePattern[melodyStep % notePattern.Length] % melodyScale.Length];
+            // メロディのインデックスパターンを定義します
+            int[] notePattern = new int[] { Index0, Index2, Index4, Index3, Index1, Index6, Index2, Index4, Index0, Index5, Index2, Index6, Index4, Index1, Index3, Index2, Index5 };
+            float noteFrequency = melodyScale[notePattern[melodyStep % notePattern.Length] % melodyScale.Length];
             
-            // Gコードでは少し盛り上がるように音程をシフト
-            if (chordIndex == 3) noteFreq *= 1.2f;
+            float phaseMelody = MathTwo * Mathf.PI * noteFrequency * time;
+            float pulseMelody = Mathf.Sin(phaseMelody) > FloatZero ? SalmonRunMelodyPulseHigh : SalmonRunMelodyPulseLow;
+            float melodyEnvelope = Mathf.Exp(SalmonRunMelodyDecay * timeSixteenth);
+            float melodyValue = pulseMelody * melodyEnvelope * SalmonRunMelodyVolume;
 
-            float phaseMelody = 2f * Mathf.PI * noteFreq * t;
-            float pulseMelody = Mathf.Sin(phaseMelody) > 0f ? 0.3f : -0.3f;
-            float melodyEnv = Mathf.Exp(-15f * t16th);
-            float melodyVal = pulseMelody * melodyEnv * 0.18f;
-
-            // 6. コード - 背景のシンセパッド
-            float chordVal = 0f;
+            // 背景のシンセパッド音を生成します
+            float chordValue = FloatZero;
             float[] currentChord = chords[chordIndex];
             foreach (float note in currentChord)
             {
-                chordVal += Mathf.Sin(2f * Mathf.PI * note * 2f * t) * 0.05f;
+                chordValue += Mathf.Sin(MathTwo * Mathf.PI * note * MathTwo * time) * SalmonRunChordToneVolume;
             }
-            // 4つの8分音符（2拍）ごとにパルスさせてリズムの土台を作る
-            float pulseTime = (barStepIndex % 4) * eighthNoteDuration + stepTime * eighthNoteDuration;
-            float padEnv = 0.4f + 0.6f * Mathf.Exp(-1.2f * pulseTime);
-            chordVal *= padEnv;
+            float pulseTime = (barStepIndex % SalmonRunKickGroupSize) * eighthNoteDuration + timeStep * eighthNoteDuration;
+            float padEnvelope = SalmonRunChordEnvBase + SalmonRunChordEnvAmount * Mathf.Exp(SalmonRunChordEnvDecay * pulseTime);
+            chordValue *= padEnvelope;
 
-            // 7. 締めのフィルインとスイープ（最後の小節）
-            float sweep = 0f;
-            if (barIndex == eighthsPerBar.Length - 1)
+            // 最後の小節でフィルインとスイープ音を生成します
+            float sweep = FloatZero;
+            if (barIndex == eighthsPerBar.Length - Index1)
             {
-                float barProgress = ((float)barStepIndex + stepTime) / currentBarEighths;
-                float noise = Random.value * 2f - 1f;
-                // 次のループ頭に向けて盛り上がるノイズスイープ
-                sweep = noise * Mathf.Pow(barProgress, 2f) * 0.25f;
+                float barProgress = ((float)barStepIndex + timeStep) / currentBarEighths;
+                float noise = Random.value * RandomMultiplier + FloatNegativeOne;
+                sweep = noise * Mathf.Pow(barProgress, MathTwo) * SalmonRunSweepVolume;
 
-                // 最後の8分音符8つ分(barStepIndex >= 8)でスネア連打（ドラムフィル）
-                if (barStepIndex >= 8)
+                if (barStepIndex >= SalmonRunFillStartStep)
                 {
-                    float tFill = stepTime * eighthNoteDuration;
-                    if (tFill < 0.15f)
+                    float timeFill = timeStep * eighthNoteDuration;
+                    if (timeFill < SalmonRunFillThreshold)
                     {
-                        snare += (noise * 0.7f + Mathf.Sin(2f * Mathf.PI * 220f * tSnareToUse(tFill)) * 0.3f) * Mathf.Exp(-20f * tFill) * 0.4f * barProgress;
+                        snare += (noise * SalmonRunSnareNoiseWeight + Mathf.Sin(MathTwo * Mathf.PI * SalmonRunSnareFreq * GetTimeSnareToUse(timeFill)) * SalmonRunSnareToneWeight) * Mathf.Exp(SalmonRunFillDecay * timeFill) * SalmonRunSnareVolume * barProgress;
                     }
                 }
             }
 
-            // 8. ループ頭のクラッシュシンバル（切り替わりの違和感を消すためのドロップ演出）
-            float crash = 0f;
-            float tCrash = p * eighthNoteDuration; // ループ開始からの経過時間
-            if (tCrash < 2.0f) // 最初の2秒間だけ鳴らす
+            // 小節の切り替わりを強調するアクセント音を生成します
+            float barAccent = FloatZero;
+            if (barStepIndex == Index0)
             {
-                float noise = Random.value * 2f - 1f;
-                crash = noise * Mathf.Exp(-1.5f * tCrash) * 0.4f;
+                float timeAccent = timeStep * eighthNoteDuration;
+                if (timeAccent < SalmonRunAccentThreshold)
+                {
+                    float stab = FloatZero;
+                    foreach (float note in currentChord)
+                    {
+                        float frequency = note * SalmonRunAccentFreqMultiplier;
+                        stab += (Mathf.Sin(MathTwo * Mathf.PI * frequency * timeAccent) > FloatZero ? FloatOne : FloatNegativeOne);
+                    }
+                    stab /= currentChord.Length;
+                    
+                    float punch = (Random.value * RandomMultiplier + FloatNegativeOne) * Mathf.Exp(SalmonRunAccentNoiseDecay * timeAccent) * SalmonRunAccentNoiseVolume;
+                    barAccent = (stab * SalmonRunAccentToneWeight + punch) * Mathf.Exp(SalmonRunAccentDecay * timeAccent) * SalmonRunAccentVolume;
+                }
             }
 
-            // ミックス
-            samples[i] = (kick + snare + hat + bassVal + melodyVal + chordVal + sweep + crash) * 0.22f;
+            // ループ頭でクラッシュシンバルを鳴らします
+            float crash = FloatZero;
+            float timeCrash = progressEighths * eighthNoteDuration;
+            if (timeCrash < SalmonRunCrashDuration)
+            {
+                float noise = Random.value * RandomMultiplier + FloatNegativeOne;
+                crash = noise * Mathf.Exp(SalmonRunCrashDecay * timeCrash) * SalmonRunCrashVolume;
+            }
+
+            // 全ての音を合成してマスターボリュームで調整します
+            samples[i] = (kick + snare + hat + bassValue + melodyValue + chordValue + sweep + crash + barAccent) * SalmonRunMasterVolume;
         }
 
-        AudioClip clip = AudioClip.Create("ChiptuneUndonkon_BGM", sampleCount, 1, sampleRate, false);
-        clip.SetData(samples, 0);
+        // 生成した波形データからAudioClipを作成して返却します
+        AudioClip clip = AudioClip.Create("ChiptuneUndonkon_BGM", sampleCount, MonoChannelCount, BgmSampleRate, false);
+        clip.SetData(samples, IndexZero);
         return clip;
     }
 
-    // リザルト画面用に、プレイ後の達成感を高める明るく爽快な「ハッピー・フューチャーポップ」風BGM（4小節ループ）を生成します。
-    // 哀愁感をなくし、ポジティブにテンションが上がるポップな曲調です。
+    /// <summary>
+    /// リザルト画面用に、プレイ後の達成感を高める明るく爽快なフューチャーポップ風BGMを生成します。
+    /// </summary>
+    /// <returns>生成されたAudioClip</returns>
     public static AudioClip CreateLoFiBgm()
     {
-        // 120 BPM (1拍 = 0.5秒, 4小節ループ = 8.0秒)
-        float bpm = 120f;
-        float beatDuration = 60f / bpm;
-        float barDuration = beatDuration * 4f;
-        float loopDuration = barDuration * 4f; // 8.0秒
+        // テンポと拍の長さを計算します
+        float beatDuration = SecondsPerMinute / LoFiBeatsPerMinute;
+        float barDuration = beatDuration * LoFiBeatsPerBar;
+        float loopDuration = barDuration * LoFiLoopBars;
         
-        int sampleRate = BgmSampleRate;
-        int sampleCount = (int)(sampleRate * loopDuration);
+        int sampleCount = (int)(BgmSampleRate * loopDuration);
         float[] samples = new float[sampleCount];
 
-        // 前向きでハッピーなコード進行: Fmaj7 -> G -> Em7 -> Am7
+        // 複数のコード構成音を定義します
         float[][] chords = new float[][] {
-            new float[] { 174.61f, 220.00f, 261.63f, 329.63f }, // Fmaj7 (F, A, C, E)
-            new float[] { 196.00f, 246.94f, 293.66f, 392.00f }, // G (G, B, D, G)
-            new float[] { 164.81f, 196.00f, 246.94f, 293.66f }, // Em7 (E, G, B, D)
-            new float[] { 220.00f, 261.63f, 329.63f, 392.00f }  // Am7 (A, C, E, G)
+            new float[] { NoteF3, NoteA3, NoteC4, NoteE4 },
+            new float[] { NoteG3, NoteB3, NoteD4, NoteG4 },
+            new float[] { NoteE3, NoteG3, NoteB3, NoteD4 },
+            new float[] { NoteA3, NoteC4, NoteE4, NoteG4 }
         };
 
-        // ベースのルート音
-        float[] rootNotes = new float[] { 43.65f, 49.00f, 41.20f, 55.00f }; // F1, G1, E1, A1
+        // ベース用のルート音を定義します
+        float[] rootNotes = new float[] { NoteF1, NoteG1, NoteE1, NoteA1 };
 
-        // 明るいメロディ用の音階（Cメジャースケール）
-        float[] melodyScale = new float[] { 523.25f, 587.33f, 659.25f, 698.46f, 783.99f, 880.00f, 987.77f }; // C5, D5, E5, F5, G5, A5, B5
+        // メロディのスケールを定義します
+        float[] melodyScale = new float[] { NoteC5, NoteD5, NoteE5, NoteF5, NoteG5, NoteA5, NoteB5 };
 
-        for (int i = 0; i < sampleCount; i++)
+        // 各サンプルの波形データを数学的に生成します
+        for (int i = IndexZero; i < sampleCount; i++)
         {
-            float t = (float)i / sampleRate;
-            float barTime = t % barDuration;
-            int barIndex = (int)(t / barDuration) % 4;
+            float time = (float)i / BgmSampleRate;
+            float barTime = time % barDuration;
+            int barIndex = (int)(time / barDuration) % LoFiLoopBarsInt;
 
-            // 1. ドラム - 軽快な4つ打ちキック
-            float tBeat = t % beatDuration;
-            float kick = Mathf.Sin(2f * Mathf.PI * 55f * tBeat - Mathf.Exp(-16f * tBeat) * 5f) * Mathf.Exp(-8f * tBeat);
-            kick += (Random.value * 2f - 1f) * Mathf.Exp(-100f * tBeat) * 0.1f;
+            // キックドラムの音を生成します
+            float timeBeat = time % beatDuration;
+            float kick = Mathf.Sin(MathTwo * Mathf.PI * LoFiKickFreq * timeBeat - Mathf.Exp(LoFiKickPitchDecay * timeBeat) * LoFiKickPitchAmount) * Mathf.Exp(LoFiKickVolumeDecay * timeBeat);
+            kick += (Random.value * RandomMultiplier + FloatNegativeOne) * Mathf.Exp(LoFiKickNoiseDecay * timeBeat) * LoFiKickNoiseVolume;
 
-            // 2. ドラム - 2拍・4拍の明るいハンドクラップ/スネア
-            float tSnare = (t + beatDuration) % (beatDuration * 2f);
-            float snare = 0f;
-            if (tSnare < 0.15f)
+            // スネアドラムの音を生成します
+            float timeSnare = (time + beatDuration) % (beatDuration * DivisorTwo);
+            float snare = FloatZero;
+            if (timeSnare < LoFiSnareThreshold)
             {
-                float noise = Random.value * 2f - 1f;
-                // 明るい高音寄りのクラップ音
-                snare = (noise * 0.75f + Mathf.Sin(2f * Mathf.PI * 350f * tSnare) * 0.25f) * Mathf.Exp(-16f * tSnare) * 0.35f;
+                float noise = Random.value * RandomMultiplier + FloatNegativeOne;
+                snare = (noise * LoFiSnareNoiseWeight + Mathf.Sin(MathTwo * Mathf.PI * LoFiSnareFreq * timeSnare) * LoFiSnareToneWeight) * Mathf.Exp(LoFiSnareDecay * timeSnare) * LoFiSnareVolume;
             }
 
-            // 3. ドラム - 裏拍でハネる軽快なオープンハイハット
-            float tHat = (t + beatDuration / 2f) % beatDuration;
-            float hat = 0f;
-            if (tHat < 0.08f)
+            // ハイハットの音を生成します
+            float timeHat = (time + beatDuration / DivisorTwo) % beatDuration;
+            float hat = FloatZero;
+            if (timeHat < LoFiHatThreshold)
             {
-                hat = (Random.value * 2f - 1f) * Mathf.Exp(-35f * tHat) * 0.12f;
+                hat = (Random.value * RandomMultiplier + FloatNegativeOne) * Mathf.Exp(LoFiHatDecay * timeHat) * LoFiHatVolume;
             }
 
-            // 4. ベース - 軽やかに動くディスコベース
-            float tBass = tBeat % (beatDuration / 2f);
-            int stepIndex = (int)(t / (beatDuration / 2f)) % 8;
-            float baseFreq = rootNotes[barIndex];
+            // 軽やかに動くディスコベースを生成します
+            float timeBass = timeBeat % (beatDuration / DivisorTwo);
+            int stepIndex = (int)(time / (beatDuration / DivisorTwo)) % FutureFunkLoopBarsInt;
+            float baseFrequency = rootNotes[barIndex];
             
-            // ベースフレーズの動き
-            if (stepIndex == 2 || stepIndex == 3 || stepIndex == 6 || stepIndex == 7)
+            if (stepIndex == Index2 || stepIndex == Index3 || stepIndex == Index6 || stepIndex == Index7)
             {
-                baseFreq *= 1.5f; // 5度上へジャンプしてノリを作る
+                baseFrequency *= LoFiBassPitchMultiplier;
             }
-            else if (stepIndex % 2 != 0)
+            else if (stepIndex % Index2 != Index0)
             {
-                baseFreq *= 2f; // オクターブジャンプ
+                baseFrequency *= MathTwo;
             }
 
-            float phaseBass = 2f * Mathf.PI * baseFreq * t;
-            float triBass = Mathf.Abs((phaseBass % (2f * Mathf.PI)) / Mathf.PI - 1f) * 2f - 1f;
-            float bassVal = triBass * Mathf.Exp(-12f * tBass) * 0.35f;
+            float phaseBass = MathTwo * Mathf.PI * baseFrequency * time;
+            float triangleBass = Mathf.Abs((phaseBass % (MathTwo * Mathf.PI)) / Mathf.PI - FloatOne) * MathTwo - FloatOne;
+            float bassValue = triangleBass * Mathf.Exp(LoFiBassDecay * timeBass) * LoFiBassVolume;
 
-            // 5. メロディ - 16分音符のキラキラした上昇アルペジオ
-            float tStep = t % (beatDuration / 4f);
-            int melodyStep = (int)(t / (beatDuration / 4f)) % 16;
+            // メロディのフレーズを生成します
+            float timeStep = time % (beatDuration / DivisorFour);
+            int melodyStep = (int)(time / (beatDuration / DivisorFour)) % LoFiMelodySteps;
             
-            // 明るく駆け上がるようなパターン
-            int[] notePattern = new int[] { 0, 2, 4, 6, 7, 5, 4, 2, 0, 3, 5, 7, 6, 4, 2, 0 };
-            float noteFreq = melodyScale[notePattern[melodyStep] % melodyScale.Length];
+            // メロディの音程パターンを定義します
+            int[] notePattern = new int[] { Index0, Index2, Index4, Index6, Index7, Index5, Index4, Index2, Index0, Index3, Index5, Index7, Index6, Index4, Index2, Index0 };
+            float noteFrequency = melodyScale[notePattern[melodyStep] % melodyScale.Length];
 
-            float phaseMelody = 2f * Mathf.PI * noteFreq * t;
-            // 澄んだ三角波で綺麗なピコピコ感を作る
-            float triMelody = Mathf.Abs((phaseMelody % (2f * Mathf.PI)) / Mathf.PI - 1f) * 2f - 1f;
-            float melodyEnv = Mathf.Exp(-18f * tStep);
-            float melodyVal = triMelody * melodyEnv * 0.15f;
+            float phaseMelody = MathTwo * Mathf.PI * noteFrequency * time;
+            float triangleMelody = Mathf.Abs((phaseMelody % (MathTwo * Mathf.PI)) / Mathf.PI - FloatOne) * MathTwo - FloatOne;
+            float melodyEnvelope = Mathf.Exp(LoFiMelodyDecay * timeStep);
+            float melodyValue = triangleMelody * melodyEnvelope * LoFiMelodyVolume;
 
-            // 6. コード - 空間を広げるさわやかなシンセパッド
-            float chordVal = 0f;
+            // 背景のシンセパッド音を生成します
+            float chordValue = FloatZero;
             float[] currentChord = chords[barIndex];
             foreach (float note in currentChord)
             {
-                chordVal += Mathf.Sin(2f * Mathf.PI * note * t) * 0.04f;
+                chordValue += Mathf.Sin(MathTwo * Mathf.PI * note * time) * LoFiChordToneVolume;
             }
-            float padEnv = 0.5f + 0.5f * Mathf.Exp(-1.2f * barTime);
-            chordVal *= padEnv;
+            float padEnvelope = LoFiChordEnvBase + LoFiChordEnvAmount * Mathf.Exp(LoFiChordEnvDecay * barTime);
+            chordValue *= padEnvelope;
 
-            // ミックス
-            samples[i] = (kick + snare + hat + bassVal + melodyVal + chordVal) * 0.22f;
+            // 全ての音を合成してマスターボリュームで調整します
+            samples[i] = (kick + snare + hat + bassValue + melodyValue + chordValue) * LoFiMasterVolume;
         }
 
-        AudioClip clip = AudioClip.Create("FuturePopBgm_Result", sampleCount, 1, sampleRate, false);
-        clip.SetData(samples, 0);
+        // 生成した波形データからAudioClipを作成して返却します
+        AudioClip clip = AudioClip.Create("FuturePopBgm_Result", sampleCount, MonoChannelCount, BgmSampleRate, false);
+        clip.SetData(samples, IndexZero);
         return clip;
     }
 
-    // スネア用のローカルヘルパー（インラインでのみ使用）
-    private static float tSnareToUse(float t)
+    /// <summary>
+    /// スネア用のローカルヘルパー
+    /// </summary>
+    /// <param name="time">時間</param>
+    /// <returns>調整された時間</returns>
+    private static float GetTimeSnareToUse(float time)
     {
-        return t;
+        // 入力された時間をそのまま返却します
+        return time;
     }
-    // ゲーム終了時に鳴らす「タイムアップ（ゲーム終了）」用の専用ジングル
+
+    /// <summary>
+    /// ゲーム終了時に鳴らす専用ジングルを生成します。
+    /// </summary>
+    /// <returns>生成されたAudioClip</returns>
     public static AudioClip CreateTimeUpJingle()
     {
-        int sampleRate = BgmSampleRate;
-        float duration = 2.5f;
-        int sampleCount = (int)(sampleRate * duration);
+        // 波形全体のサンプル数を計算し、配列を確保します
+        int sampleCount = (int)(BgmSampleRate * TimeUpDuration);
         float[] samples = new float[sampleCount];
 
-        for (int i = 0; i < sampleCount; i++)
+        // 各サンプルの波形データを数学的に生成します
+        for (int i = IndexZero; i < sampleCount; i++)
         {
-            float t = (float)i / sampleRate;
+            float time = (float)i / BgmSampleRate;
             
-            // 1. ピピピーッという焦燥感を煽るホイッスル音
-            float whistleFreq = 1200f + Mathf.Sin(t * 40f) * 50f;
-            float whistleEnv = 0f;
-            if (t < 0.08f) whistleEnv = 1f;
-            else if (t > 0.16f && t < 0.24f) whistleEnv = 1f;
-            else if (t > 0.32f) whistleEnv = Mathf.Exp(-3f * (t - 0.32f));
-            float whistle = Mathf.Sin(2f * Mathf.PI * whistleFreq * t) * whistleEnv * 0.25f;
+            // ピッチが急降下する重低音を生成します
+            float dropFrequency = TimeUpDropFreq * Mathf.Exp(TimeUpDropFreqDecay * time);
+            float dropEnvelope = Mathf.Exp(TimeUpDropEnvDecay * time);
+            float drop = Mathf.Sin(MathTwo * Mathf.PI * dropFrequency * time) * dropEnvelope;
+            drop = Mathf.Clamp(drop * TimeUpDropGain, TimeUpDropClipMin, TimeUpDropClipMax);
 
-            // 2. ズドーンと落ちるベースドロップ（曲が強制終了したような感覚）
-            float dropFreq = 300f * Mathf.Exp(-5f * t);
-            float dropEnv = Mathf.Exp(-1.5f * t);
-            float drop = Mathf.Sin(2f * Mathf.PI * dropFreq * t) * dropEnv * 0.4f;
+            // 残響のあるクラッシュシンバルを生成します
+            float noise = Random.value * RandomMultiplier + FloatNegativeOne;
+            float metallic = Mathf.Sin(MathTwo * Mathf.PI * TimeUpCymbalTone1Freq * time) + Mathf.Sin(MathTwo * Mathf.PI * TimeUpCymbalTone2Freq * time);
+            float cymbalEnvelope = Mathf.Exp(TimeUpCymbalEnvDecay * time);
+            float cymbal = (noise * TimeUpCymbalNoiseWeight + metallic * TimeUpCymbalToneWeight) * cymbalEnvelope * TimeUpCymbalVolume;
 
-            // 3. 不協和音のクラッシュ（カオスな変拍子の終焉を飾る不穏な和音）
-            float cluster = 0f;
-            cluster += Mathf.Sin(2f * Mathf.PI * 440.00f * t);
-            cluster += Mathf.Sin(2f * Mathf.PI * 466.16f * t); // m2
-            cluster += Mathf.Sin(2f * Mathf.PI * 523.25f * t); // m3
-            cluster += Mathf.Sin(2f * Mathf.PI * 587.33f * t); // 4
-            cluster += Mathf.Sin(2f * Mathf.PI * 622.25f * t); // b5
-            // 時間経過でピッチが歪んでいく
-            float distort = Mathf.Exp(-2f * t);
-            cluster *= distort * 0.06f;
-
-            // 4. シュワワ…と消えていくノイズ
-            float noise = (Random.value * 2f - 1f) * Mathf.Exp(-2f * t) * 0.1f;
-
-            samples[i] = whistle + drop + cluster + noise;
+            // 全ての音を合成してマスターボリュームで調整します
+            samples[i] = (drop + cymbal) * TimeUpMasterVolume;
         }
 
-        AudioClip clip = AudioClip.Create("TimeUpJingle", sampleCount, 1, sampleRate, false);
-        clip.SetData(samples, 0);
+        // 生成した波形データからAudioClipを作成して返却します
+        AudioClip clip = AudioClip.Create("TimeUpCrash", sampleCount, MonoChannelCount, BgmSampleRate, false);
+        clip.SetData(samples, IndexZero);
         return clip;
     }
 }

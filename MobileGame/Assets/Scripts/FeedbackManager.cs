@@ -1,15 +1,47 @@
 using UnityEngine;
-// タップ時のポップアップテキストなどの視覚的フィードバックの生成・管理を一元化するシングルトンクラス
+using System.Collections;
+using UnityEngine.UI;
+
+/// <summary>
+/// タップ時のポップアップテキストなどの視覚的フィードバックの生成・管理を一元化するシングルトンクラス
+/// </summary>
 public class FeedbackManager : MonoBehaviour
 {
+    /// <summary>
+    /// シングルトンインスタンス
+    /// </summary>
     public static FeedbackManager Instance { get; private set; }
 
     [SerializeField] private GameObject floatingTextPrefab = default;
     [SerializeField] private GameObject tapEffectPrefab = default;
     [SerializeField] private RectTransform canvasTransform = default;
 
+    private const float ShockwaveSize = 50f;
+    private const float ShockwaveRotationZ = 45f;
+    private const float ShockwaveAlpha = 0.6f;
+    private const int MinFragmentCount = 15;
+    private const int MaxFragmentCount = 25;
+    private const float MinFragmentSize = 10f;
+    private const float MaxFragmentSize = 40f;
+    private const float WhiteFragmentProbability = 0.2f;
+    private const float MinFragmentSpeed = 400f;
+    private const float MaxFragmentSpeed = 1200f;
+    private const float MinFragmentRotation = -800f;
+    private const float MaxFragmentRotation = 800f;
+    private const float MinFragmentScale = 0.6f;
+    private const float MaxFragmentScale = 1.2f;
+    private const float BurstDuration = 0.5f;
+    private const float EasePower = 3f;
+    private const float ShockwaveMinScale = 1f;
+    private const float ShockwaveMaxScale = 6f;
+    private const float ShockwaveScaleEasePower = 0.5f;
+
+    /// <summary>
+    /// 初期化処理
+    /// </summary>
     private void Awake()
     {
+        // 既存のインスタンスが存在しない場合のみ自身を登録
         if (Instance == null)
         {
             Instance = this;
@@ -19,143 +51,150 @@ public class FeedbackManager : MonoBehaviour
             Destroy(gameObject);
         }
     }
-    // 指定された座標にスコアやタイム加算のポップアップテキストを生成します
+
+    /// <summary>
+    /// 指定された座標にスコアやタイム加算のポップアップテキストを生成します
+    /// </summary>
     public void SpawnFeedback(Vector3 position, string text, Color color)
     {
+        // テキスト表示用オブジェクトの生成
         if (floatingTextPrefab != null && canvasTransform != null)
         {
-            // キャンバス上にテキスト表示用オブジェクトをインスタンス化
             GameObject floatingTextObject = Instantiate(floatingTextPrefab, canvasTransform);
             floatingTextObject.transform.position = position;
             
             FloatingText floatingText = floatingTextObject.GetComponent<FloatingText>();
             if (floatingText != null)
             {
-                // 表示内容と配色を渡してアニメーションを開始させる
                 floatingText.Initialize(text, color);
             }
         }
 
-        // タップ時のひし形パーティクルエフェクト（tapEffectPrefab）を生成する
+        // タップエフェクトの生成
         if (tapEffectPrefab != null && canvasTransform != null)
         {
-            GameObject effectObj = Instantiate(tapEffectPrefab, canvasTransform);
-            effectObj.transform.position = position;
-            TapEffect te = effectObj.GetComponent<TapEffect>();
-            if (te != null)
+            GameObject effectObject = Instantiate(tapEffectPrefab, canvasTransform);
+            effectObject.transform.position = position;
+            TapEffect tapEffect = effectObject.GetComponent<TapEffect>();
+            if (tapEffect != null)
             {
-                te.Initialize(color);
+                tapEffect.Initialize(color);
             }
         }
     }
-    // 的が消滅したときの動的バースト（破片）エフェクトを生成します。
-    // UI描画の制約を完全に回避し、最前面に確実に描画します。
+
+    /// <summary>
+    /// 的が消滅したときの動的バースト（破片）エフェクトを生成します。
+    /// UI描画の制約を完全に回避し、最前面に確実に描画します。
+    /// </summary>
     public void SpawnDestroyBurst(Vector3 position, Color color)
     {
-        if (canvasTransform == null) return;
+        if (canvasTransform == null)
+        {
+            return;
+        }
         StartCoroutine(DestroyBurstRoutine(position, color));
     }
 
-    private System.Collections.IEnumerator DestroyBurstRoutine(Vector3 position, Color color)
+    /// <summary>
+    /// 破壊バーストエフェクトのルーチン
+    /// </summary>
+    private IEnumerator DestroyBurstRoutine(Vector3 position, Color color)
     {
-        GameObject container = new GameObject("TargetDestroyBurst");
-        container.transform.SetParent(canvasTransform, false);
-        container.transform.position = position;
-        container.transform.SetAsLastSibling(); // 確実に最前面に描画！
+        // 最前面への描画設定
+        GameObject containerObject = new GameObject("TargetDestroyBurst");
+        containerObject.transform.SetParent(canvasTransform, false);
+        containerObject.transform.position = position;
+        containerObject.transform.SetAsLastSibling();
 
-        // --- 1. 衝撃波（ショックウェーブ）の追加 ---
-        GameObject ringObj = new GameObject("ShockwaveRing");
-        ringObj.transform.SetParent(container.transform, false);
-        RectTransform ringRect = ringObj.AddComponent<RectTransform>();
-        ringRect.anchoredPosition = Vector2.zero;
-        ringRect.sizeDelta = new Vector2(50f, 50f);
-        ringRect.localEulerAngles = new Vector3(0f, 0f, 45f); // ひし形
-        UnityEngine.UI.Image ringImg = ringObj.AddComponent<UnityEngine.UI.Image>();
-        ringImg.raycastTarget = false;
+        // 衝撃波リングの追加
+        GameObject ringObject = new GameObject("ShockwaveRing");
+        ringObject.transform.SetParent(containerObject.transform, false);
+        RectTransform ringRectTransform = ringObject.AddComponent<RectTransform>();
+        ringRectTransform.anchoredPosition = Vector2.zero;
+        ringRectTransform.sizeDelta = new Vector2(ShockwaveSize, ShockwaveSize);
+        ringRectTransform.localEulerAngles = new Vector3(0f, 0f, ShockwaveRotationZ);
+        Image ringImage = ringObject.AddComponent<Image>();
+        ringImage.raycastTarget = false;
         
-        Color ringColor = color;
-        ringColor.a = 0.6f;
-        ringImg.color = ringColor;
+        Color currentRingColor = color;
+        currentRingColor.a = ShockwaveAlpha;
+        ringImage.color = currentRingColor;
 
-        // --- 2. 破片（フラグメント）の増加とバリエーション ---
-        int fragmentCount = Random.Range(15, 25); // 数を大幅増加
-        RectTransform[] fragments = new RectTransform[fragmentCount];
-        UnityEngine.UI.Image[] images = new UnityEngine.UI.Image[fragmentCount];
-        Vector2[] velocities = new Vector2[fragmentCount];
-        Vector3[] rotations = new Vector3[fragmentCount];
-        Vector3[] baseScales = new Vector3[fragmentCount]; // 個別のスケールを保持
+        // 破片の生成と設定
+        int fragmentCount = Random.Range(MinFragmentCount, MaxFragmentCount);
+        RectTransform[] fragmentTransforms = new RectTransform[fragmentCount];
+        Image[] fragmentImages = new Image[fragmentCount];
+        Vector2[] fragmentVelocities = new Vector2[fragmentCount];
+        Vector3[] fragmentRotations = new Vector3[fragmentCount];
+        Vector3[] fragmentBaseScales = new Vector3[fragmentCount];
 
         for (int i = 0; i < fragmentCount; i++)
         {
-            GameObject fragObj = new GameObject("Fragment");
-            fragObj.transform.SetParent(container.transform, false);
+            GameObject fragmentObject = new GameObject("Fragment");
+            fragmentObject.transform.SetParent(containerObject.transform, false);
             
-            RectTransform rect = fragObj.AddComponent<RectTransform>();
-            rect.anchoredPosition = Vector2.zero;
+            RectTransform fragmentRect = fragmentObject.AddComponent<RectTransform>();
+            fragmentRect.anchoredPosition = Vector2.zero;
             
-            // 大小さまざまな破片を混ぜる
-            float size = Random.Range(10f, 40f);
-            rect.sizeDelta = new Vector2(size, size);
+            float size = Random.Range(MinFragmentSize, MaxFragmentSize);
+            fragmentRect.sizeDelta = new Vector2(size, size);
             
-            UnityEngine.UI.Image img = fragObj.AddComponent<UnityEngine.UI.Image>();
-            
-            // 20%の確率で発光感のある「白」を混ぜて派手にする
-            img.color = (Random.value < 0.2f) ? Color.white : color;
-            img.raycastTarget = false;
+            Image fragmentImage = fragmentObject.AddComponent<Image>();
+            fragmentImage.color = (Random.value < WhiteFragmentProbability) ? Color.white : color;
+            fragmentImage.raycastTarget = false;
 
-            fragments[i] = rect;
-            images[i] = img;
+            fragmentTransforms[i] = fragmentRect;
+            fragmentImages[i] = fragmentImage;
 
             float angle = Random.Range(0f, Mathf.PI * 2f);
-            // 速度もバラつかせて奥行き感を出す（より速く！）
-            float speed = Random.Range(400f, 1200f);
-            velocities[i] = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * speed;
-            rotations[i] = new Vector3(0, 0, Random.Range(-800f, 800f)); // 回転も高速化
-            baseScales[i] = Vector3.one * Random.Range(0.6f, 1.2f);
+            float speed = Random.Range(MinFragmentSpeed, MaxFragmentSpeed);
+            fragmentVelocities[i] = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * speed;
+            fragmentRotations[i] = new Vector3(0f, 0f, Random.Range(MinFragmentRotation, MaxFragmentRotation));
+            fragmentBaseScales[i] = Vector3.one * Random.Range(MinFragmentScale, MaxFragmentScale);
         }
 
-        float duration = 0.5f;
         float elapsed = 0f;
 
-        while (elapsed < duration)
+        // アニメーションループ
+        while (elapsed < BurstDuration)
         {
-            float dt = Time.deltaTime;
-            elapsed += dt;
-            float progress = elapsed / duration;
+            float deltaTime = Time.deltaTime;
+            elapsed += deltaTime;
+            float progress = elapsed / BurstDuration;
             
-            // 爆発特有の「最初は一気に広がり、後から空気抵抗で急減速する」イージング（3乗カーブ）
-            float easeSpeed = 1f - Mathf.Pow(progress, 3f); 
+            // イージングを用いた減速
+            float easeSpeed = 1f - Mathf.Pow(progress, EasePower); 
             
-            // ショックウェーブの拡縮とフェード
-            float ringScale = Mathf.Lerp(1f, 6f, Mathf.Pow(progress, 0.5f)); // 急激に広がる
-            if (ringRect != null)
+            // リングの拡縮とフェードアウト
+            float ringScale = Mathf.Lerp(ShockwaveMinScale, ShockwaveMaxScale, Mathf.Pow(progress, ShockwaveScaleEasePower));
+            if (ringRectTransform != null)
             {
-                ringRect.localScale = new Vector3(ringScale, ringScale, 1f);
-                Color rc = ringImg.color;
-                rc.a = Mathf.Lerp(0.6f, 0f, progress);
-                ringImg.color = rc;
+                ringRectTransform.localScale = new Vector3(ringScale, ringScale, 1f);
+                Color ringFadeColor = ringImage.color;
+                ringFadeColor.a = Mathf.Lerp(ShockwaveAlpha, 0f, progress);
+                ringImage.color = ringFadeColor;
             }
 
+            // 各破片の移動・回転・フェード
             for (int i = 0; i < fragmentCount; i++)
             {
-                if (fragments[i] != null)
+                if (fragmentTransforms[i] != null)
                 {
-                    fragments[i].anchoredPosition += velocities[i] * easeSpeed * dt;
-                    fragments[i].Rotate(rotations[i] * dt);
+                    fragmentTransforms[i].anchoredPosition += fragmentVelocities[i] * easeSpeed * deltaTime;
+                    fragmentTransforms[i].Rotate(fragmentRotations[i] * deltaTime);
                     
-                    // スケールを徐々に小さくする（ベーススケール基準）
                     float scaleFactor = Mathf.Lerp(1f, 0f, progress);
-                    fragments[i].localScale = baseScales[i] * scaleFactor;
+                    fragmentTransforms[i].localScale = fragmentBaseScales[i] * scaleFactor;
 
-                    // 透明度をフェードアウト
-                    Color c = images[i].color;
-                    c.a = Mathf.Lerp(1f, 0f, progress);
-                    images[i].color = c;
+                    Color fragmentFadeColor = fragmentImages[i].color;
+                    fragmentFadeColor.a = Mathf.Lerp(1f, 0f, progress);
+                    fragmentImages[i].color = fragmentFadeColor;
                 }
             }
             yield return null;
         }
 
-        Destroy(container);
+        Destroy(containerObject);
     }
 }

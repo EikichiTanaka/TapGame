@@ -1,45 +1,92 @@
 using UnityEngine;
 using UnityEngine.UI;
-// 時間経過やミスタップをトリガーに、UICanvas上にプロシージャルな「ヒビ（亀裂）」を描画するマネージャー
+using System.Collections.Generic;
+
+/// <summary>
+/// 時間経過やミスタップをトリガーに、UICanvas上にプロシージャルな「ヒビ（亀裂）」を描画するマネージャー
+/// </summary>
 public class ScreenCrackManager : MonoBehaviour
 {
+    /// <summary>
+    /// 画面ヒビ割れマネージャーのシングルトンインスタンスを取得します。
+    /// </summary>
     public static ScreenCrackManager Instance { get; private set; }
 
-    public System.Collections.Generic.List<Vector2> CrackPoints { get; private set; } = new System.Collections.Generic.List<Vector2>();
+    /// <summary>
+    /// ヒビを定義する頂点のリストを取得します。
+    /// </summary>
+    public List<Vector2> CrackPoints { get; private set; } = new List<Vector2>();
 
-    private RectTransform canvasRect;
+    private RectTransform canvasRectTransform;
 
     // --- 設定値（マジックナンバー排除） ---
     // 時間前兆ヒビ割れ時の設定
     private const int CrackDepthHighTime = 3;
-    private const int CrackDepthMedTime = 4;
+    private const int CrackDepthMediumTime = 4;
     private const int CrackDepthLowTime = 5;
     private const float CrackLengthLowTime = 250f;
     private const float CrackLengthDefault = 150f;
     private const float TimeCrackShakeDuration = 0.15f;
-    private const float TimeCrackShakeMag = 6f;
+    private const float TimeCrackShakeMagnitude = 6f;
 
     // ミス時ヒビ割れ時の設定
     private const float MissCrackShakeDuration = 0.2f;
-    private const float MissCrackShakeMag = 10f;
-    private const int MissCrackBranchesMin = 3;
-    private const int MissCrackBranchesMax = 6;
+    private const float MissCrackShakeMagnitude = 10f;
+    private const int MissCrackBranchesMinimum = 3;
+    private const int MissCrackBranchesMaximum = 6;
     private const float MissCrackAngleJitter = 15f;
-    private const float MissCrackLengthMin = 80f;
-    private const float MissCrackLengthMax = 180f;
+    private const float MissCrackLengthMinimum = 80f;
+    private const float MissCrackLengthMaximum = 180f;
     private const int MissCrackDepth = 3;
 
+    private const float LowTimeThreshold = 5f;
+    private const float MediumTimeThreshold = 10f;
+    private const float CenterDivisor = 2f;
+    private const float FullCircleDegrees = 360f;
+    private const int EdgeCount = 4;
+    private const int TopEdgeIndex = 0;
+    private const int BottomEdgeIndex = 1;
+    private const int LeftEdgeIndex = 2;
+    private const float SegmentLengthMinimumMultiplier = 0.6f;
+    private const float SegmentLengthMaximumMultiplier = 1.3f;
+    private const float AngleOffsetMinimum = -30f;
+    private const float AngleOffsetMaximum = 30f;
+    private const int MinimumBranchCount = 1;
+    private const int MaximumBranchCount = 3;
+    private const float BranchProbabilityThreshold = 0.6f;
+    private const float BranchAngleMinimum = -40f;
+    private const float BranchAngleMaximum = 40f;
+    private const float BranchLengthMinimumMultiplier = 0.6f;
+    private const float BranchLengthMaximumMultiplier = 0.9f;
+    private const float BaseAlpha = 0.4f;
+    private const float DepthAlphaMultiplier = 0.1f;
+    private const float ColorRed = 0.9f;
+    private const float ColorGreen = 0.95f;
+    private const float ColorBlue = 1f;
+    private const float LineThicknessBase = 1f;
+    private const float DepthThicknessMultiplier = 0.8f;
+    private const string CrackSegmentName = "CrackSegment";
+
+    /// <summary>
+    /// シングルトンインスタンスとキャンバスの参照を初期化します。
+    /// </summary>
     private void Awake()
     {
         Instance = this;
-        canvasRect = GetComponent<RectTransform>();
-        if (canvasRect == null)
+        canvasRectTransform = GetComponent<RectTransform>();
+        if (canvasRectTransform == null)
         {
             Canvas canvas = GetComponentInParent<Canvas>();
-            if (canvas != null) canvasRect = canvas.GetComponent<RectTransform>();
+            if (canvas != null) 
+            {
+                canvasRectTransform = canvas.GetComponent<RectTransform>();
+            }
         }
     }
 
+    /// <summary>
+    /// オブジェクト破棄時にシングルトンインスタンスをクリーンアップします。
+    /// </summary>
     private void OnDestroy()
     {
         if (Instance == this)
@@ -47,108 +94,165 @@ public class ScreenCrackManager : MonoBehaviour
             Instance = null;
         }
     }
-    // 残り時間に応じたヒビ割れ前兆を発生させる
+
+    /// <summary>
+    /// 残り時間に応じたヒビ割れ前兆を発生させる
+    /// </summary>
     public void AddTimeCrack(float remainingTime)
     {
-        if (SoundManager.Instance != null) SoundManager.Instance.PlayCrackSound();
-        if (ScreenShaker.Instance != null) ScreenShaker.Instance.TriggerShake(TimeCrackShakeDuration, TimeCrackShakeMag);
-
-        Vector2 startPos = GetRandomEdgePosition();
-        Vector2 dir = (Vector2.zero - startPos).normalized; // 画面中央へ向かう
-        
-        int depth = remainingTime <= 5f ? CrackDepthLowTime : (remainingTime <= 10f ? CrackDepthMedTime : CrackDepthHighTime);
-        float length = remainingTime <= 5f ? CrackLengthLowTime : CrackLengthDefault;
-
-        GenerateCrackLine(startPos, dir, length, depth);
-    }
-    // ミス（画面タップ等）位置からヒビ割れ前兆を発生させる
-    public void AddMissCrack(Vector2 screenPos)
-    {
-        if (SoundManager.Instance != null) SoundManager.Instance.PlayCrackSound();
-        if (ScreenShaker.Instance != null) ScreenShaker.Instance.TriggerShake(MissCrackShakeDuration, MissCrackShakeMag); // ミス時は少し大きめに揺れる
-        
-        Vector2 localPos;
-        if (canvasRect != null)
+        if (SoundManager.Instance != null) 
         {
-            RectTransformUtility.ScreenPointToLocalPointInRectangle(canvasRect, screenPos, null, out localPos);
+            SoundManager.Instance.PlayCrackSound();
+        }
+        if (ScreenShaker.Instance != null) 
+        {
+            ScreenShaker.Instance.TriggerShake(TimeCrackShakeDuration, TimeCrackShakeMagnitude);
+        }
+
+        Vector2 startPosition = GetRandomEdgePosition();
+        
+        // 画面中央へ向かう
+        Vector2 direction = (Vector2.zero - startPosition).normalized; 
+        
+        int depth = remainingTime <= LowTimeThreshold ? CrackDepthLowTime : (remainingTime <= MediumTimeThreshold ? CrackDepthMediumTime : CrackDepthHighTime);
+        float length = remainingTime <= LowTimeThreshold ? CrackLengthLowTime : CrackLengthDefault;
+
+        GenerateCrackLine(startPosition, direction, length, depth);
+    }
+
+    /// <summary>
+    /// ミス（画面タップ等）位置からヒビ割れ前兆を発生させる
+    /// </summary>
+    public void AddMissCrack(Vector2 screenPosition)
+    {
+        if (SoundManager.Instance != null) 
+        {
+            SoundManager.Instance.PlayCrackSound();
+        }
+        
+        // ミス時は少し大きめに揺れる
+        if (ScreenShaker.Instance != null) 
+        {
+            ScreenShaker.Instance.TriggerShake(MissCrackShakeDuration, MissCrackShakeMagnitude); 
+        }
+        
+        Vector2 localPosition;
+        if (canvasRectTransform != null)
+        {
+            RectTransformUtility.ScreenPointToLocalPointInRectangle(canvasRectTransform, screenPosition, null, out localPosition);
         }
         else
         {
-            localPos = Vector2.zero;
+            localPosition = Vector2.zero;
         }
 
         // ミス時は全方向にいくつかヒビを走らせる
-        int branches = Random.Range(MissCrackBranchesMin, MissCrackBranchesMax);
-        for(int i = 0; i < branches; i++)
+        int numberOfBranches = Random.Range(MissCrackBranchesMinimum, MissCrackBranchesMaximum);
+        for(int index = 0; index < numberOfBranches; index++)
         {
-            float angle = i * (360f / branches) + Random.Range(-MissCrackAngleJitter, MissCrackAngleJitter);
-            Vector2 dir = new Vector2(Mathf.Cos(angle * Mathf.Deg2Rad), Mathf.Sin(angle * Mathf.Deg2Rad));
-            GenerateCrackLine(localPos, dir, Random.Range(MissCrackLengthMin, MissCrackLengthMax), MissCrackDepth);
+            float angle = index * (FullCircleDegrees / numberOfBranches) + Random.Range(-MissCrackAngleJitter, MissCrackAngleJitter);
+            Vector2 direction = new Vector2(Mathf.Cos(angle * Mathf.Deg2Rad), Mathf.Sin(angle * Mathf.Deg2Rad));
+            GenerateCrackLine(localPosition, direction, Random.Range(MissCrackLengthMinimum, MissCrackLengthMaximum), MissCrackDepth);
         }
     }
-    // 画面の端のランダムな座標を取得する
+
+    /// <summary>
+    /// 画面の端のランダムな座標を取得する
+    /// </summary>
     private Vector2 GetRandomEdgePosition()
     {
-        if (canvasRect == null) return Vector2.zero;
+        if (canvasRectTransform == null) 
+        {
+            return Vector2.zero;
+        }
 
-        float width = canvasRect.rect.width;
-        float height = canvasRect.rect.height;
-        float halfW = width / 2f;
-        float halfH = height / 2f;
+        float canvasWidth = canvasRectTransform.rect.width;
+        float canvasHeight = canvasRectTransform.rect.height;
+        float halfWidth = canvasWidth / CenterDivisor;
+        float halfHeight = canvasHeight / CenterDivisor;
 
-        int edge = Random.Range(0, 4);
-        if (edge == 0) return new Vector2(Random.Range(-halfW, halfW), halfH); // Top
-        if (edge == 1) return new Vector2(Random.Range(-halfW, halfW), -halfH); // Bottom
-        if (edge == 2) return new Vector2(-halfW, Random.Range(-halfH, halfH)); // Left
-        return new Vector2(halfW, Random.Range(-halfH, halfH)); // Right
+        int randomEdgeIndex = Random.Range(0, EdgeCount);
+        if (randomEdgeIndex == TopEdgeIndex) 
+        {
+            return new Vector2(Random.Range(-halfWidth, halfWidth), halfHeight);
+        }
+        if (randomEdgeIndex == BottomEdgeIndex) 
+        {
+            return new Vector2(Random.Range(-halfWidth, halfWidth), -halfHeight);
+        }
+        if (randomEdgeIndex == LeftEdgeIndex) 
+        {
+            return new Vector2(-halfWidth, Random.Range(-halfHeight, halfHeight));
+        }
+        return new Vector2(halfWidth, Random.Range(-halfHeight, halfHeight));
     }
-    // 再帰的にヒビの線分を生成する
-    private void GenerateCrackLine(Vector2 startPos, Vector2 dir, float length, int depth)
+
+    /// <summary>
+    /// 再帰的にヒビの線分を生成する
+    /// </summary>
+    private void GenerateCrackLine(Vector2 startPosition, Vector2 direction, float length, int depth)
     {
-        if (depth <= 0) return;
+        if (depth <= 0) 
+        {
+            return;
+        }
 
         // 線分のばらつき
-        float segmentLength = length * Random.Range(0.6f, 1.3f);
-        float angleOffset = Random.Range(-30f, 30f);
-        Vector2 finalDir = Quaternion.Euler(0, 0, angleOffset) * dir;
-        Vector2 endPos = startPos + finalDir * segmentLength;
+        float segmentLength = length * Random.Range(SegmentLengthMinimumMultiplier, SegmentLengthMaximumMultiplier);
+        float angleOffset = Random.Range(AngleOffsetMinimum, AngleOffsetMaximum);
+        Vector2 finalDirection = Quaternion.Euler(0, 0, angleOffset) * direction;
+        Vector2 endPosition = startPosition + finalDirection * segmentLength;
 
-        CreateLineImage(startPos, endPos, depth);
+        CreateLineImage(startPosition, endPosition, depth);
 
         // 次の枝分かれ
-        int numBranches = Random.Range(1, 3);
-        if (depth == 1 && Random.value < 0.6f) numBranches = 1; // 先端は枝分かれしにくい
-
-        for (int i = 0; i < numBranches; i++)
+        int numberOfBranches = Random.Range(MinimumBranchCount, MaximumBranchCount);
+        
+        // 先端は枝分かれしにくい
+        if (depth == 1 && Random.value < BranchProbabilityThreshold) 
         {
-            float branchAngle = Random.Range(-40f, 40f);
-            Vector2 branchDir = Quaternion.Euler(0, 0, branchAngle) * finalDir;
-            float branchLength = segmentLength * Random.Range(0.6f, 0.9f);
-            GenerateCrackLine(endPos, branchDir, branchLength, depth - 1);
+            numberOfBranches = 1;
+        }
+
+        for (int index = 0; index < numberOfBranches; index++)
+        {
+            float branchAngle = Random.Range(BranchAngleMinimum, BranchAngleMaximum);
+            Vector2 branchDirection = Quaternion.Euler(0, 0, branchAngle) * finalDirection;
+            float branchLength = segmentLength * Random.Range(BranchLengthMinimumMultiplier, BranchLengthMaximumMultiplier);
+            GenerateCrackLine(endPosition, branchDirection, branchLength, depth - 1);
         }
     }
-    // 2点間に細い白い四角形（Image）を配置して線を描画する
-    private void CreateLineImage(Vector2 start, Vector2 end, int depth)
+
+    /// <summary>
+    /// 2点間に細い白い四角形（Image）を配置して線を描画する
+    /// </summary>
+    private void CreateLineImage(Vector2 startPosition, Vector2 endPosition, int depth)
     {
-        GameObject lineObj = new GameObject("CrackSegment");
-        lineObj.transform.SetParent(this.transform, false);
-        lineObj.transform.SetAsLastSibling(); // 常に前面に描画
+        GameObject lineObject = new GameObject(CrackSegmentName);
+        lineObject.transform.SetParent(this.transform, false);
         
-        RectTransform rect = lineObj.AddComponent<RectTransform>();
-        Image img = lineObj.AddComponent<Image>();
+        // 常に前面に描画
+        lineObject.transform.SetAsLastSibling(); 
+        
+        RectTransform crackRectTransform = lineObject.AddComponent<RectTransform>();
+        Image crackImage = lineObject.AddComponent<Image>();
         
         // 色を真っ白にしつつ、根元ほど不透明で太く、先端ほど薄く細くする
-        float alpha = 0.4f + (depth * 0.1f);
-        img.color = new Color(0.9f, 0.95f, 1f, alpha); // わずかに青みがかった白（ガラス風）
+        float alphaValue = BaseAlpha + (depth * DepthAlphaMultiplier);
         
-        CrackPoints.Add(start);
-        CrackPoints.Add(end);
+        // わずかに青みがかった白（ガラス風）
+        crackImage.color = new Color(ColorRed, ColorGreen, ColorBlue, alphaValue); 
+        
+        CrackPoints.Add(startPosition);
+        CrackPoints.Add(endPosition);
 
-        Vector2 dir = end - start;
-        float dist = dir.magnitude;
+        Vector2 direction = endPosition - startPosition;
+        float distance = direction.magnitude;
         
-        rect.anchoredPosition = start + dir / 2f;
-        rect.sizeDelta = new Vector2(dist, 1f + depth * 0.8f); // 根元ほど太い
-        rect.localRotation = Quaternion.Euler(0, 0, Mathf.Atan2(dir.y, dir.x) * Mathf.Rad2Deg);
+        crackRectTransform.anchoredPosition = startPosition + direction / CenterDivisor;
+        
+        // 根元ほど太い
+        crackRectTransform.sizeDelta = new Vector2(distance, LineThicknessBase + depth * DepthThicknessMultiplier); 
+        crackRectTransform.localRotation = Quaternion.Euler(0, 0, Mathf.Atan2(direction.y, direction.x) * Mathf.Rad2Deg);
     }
 }

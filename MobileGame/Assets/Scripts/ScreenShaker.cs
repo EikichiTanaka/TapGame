@@ -1,23 +1,36 @@
 using System.Collections;
 using UnityEngine;
-// ボム誤爆やミスタップ時の物理的フィードバックとして、指定されたRectTransform（ゲームエリアなど）を微振動（画面シェイク）させる演出クラス
+
+/// <summary>
+/// ボム誤爆やミスタップ時の物理的フィードバックとして、指定されたRectTransform（ゲームエリアなど）を微振動（画面シェイク）させる演出クラス
+/// </summary>
 public class ScreenShaker : MonoBehaviour
 {
+    /// <summary>
+    /// 画面シェイカーのシングルトンインスタンスを取得します。
+    /// </summary>
     public static ScreenShaker Instance { get; private set; }
 
-    private RectTransform targetRect;
+    private RectTransform targetRectTransform;
     private Vector2 originalPosition;
     private Coroutine shakeCoroutine;
 
+    private const float MinimumShakeOffsetMultiplier = -1f;
+    private const float MaximumShakeOffsetMultiplier = 1f;
+    private const float InitialElapsedTime = 0f;
+
+    /// <summary>
+    /// シングルトンインスタンスを初期化し、元の位置を保存します。
+    /// </summary>
     private void Awake()
     {
         if (Instance == null)
         {
             Instance = this;
-            targetRect = GetComponent<RectTransform>();
-            if (targetRect != null)
+            targetRectTransform = GetComponent<RectTransform>();
+            if (targetRectTransform != null)
             {
-                originalPosition = targetRect.anchoredPosition;
+                originalPosition = targetRectTransform.anchoredPosition;
             }
         }
         else
@@ -25,39 +38,45 @@ public class ScreenShaker : MonoBehaviour
             Destroy(gameObject);
         }
     }
-    // 画面シェイクエフェクトを開始します。
+
+    /// <summary>
+    /// 画面シェイクエフェクトを開始します。
+    /// </summary>
     public void TriggerShake(float duration, float magnitude)
     {
-        if (targetRect == null) return;
+        if (targetRectTransform == null) return;
 
-        // 実行中のシェイクがあればリセットして停止
+        // 実行中のシェイクがあればリセットして停止します
         if (shakeCoroutine != null)
         {
             StopCoroutine(shakeCoroutine);
-            targetRect.anchoredPosition = originalPosition;
+            targetRectTransform.anchoredPosition = originalPosition;
         }
 
         shakeCoroutine = StartCoroutine(ShakeCoroutine(duration, magnitude));
     }
-    // ランダムオフセットによる揺れコルーチン
+
+    /// <summary>
+    /// ランダムオフセットを適用して揺れをシミュレートするコルーチンです。
+    /// </summary>
     private IEnumerator ShakeCoroutine(float duration, float magnitude)
     {
-        float elapsed = 0f;
+        float elapsedTime = InitialElapsedTime;
 
-        while (elapsed < duration)
+        while (elapsedTime < duration)
         {
-            float xOffset = Random.Range(-1f, 1f) * magnitude;
-            float yOffset = Random.Range(-1f, 1f) * magnitude;
+            float horizontalOffset = Random.Range(MinimumShakeOffsetMultiplier, MaximumShakeOffsetMultiplier) * magnitude;
+            float verticalOffset = Random.Range(MinimumShakeOffsetMultiplier, MaximumShakeOffsetMultiplier) * magnitude;
 
-            targetRect.anchoredPosition = originalPosition + new Vector2(xOffset, yOffset);
+            targetRectTransform.anchoredPosition = originalPosition + new Vector2(horizontalOffset, verticalOffset);
 
-            // ポーズ時にも影響を受けないようにTime.unscaledDeltaTimeを使用
-            elapsed += Time.unscaledDeltaTime;
+            // ポーズ時にも影響を受けないようにTime.unscaledDeltaTimeを使用します
+            elapsedTime += Time.unscaledDeltaTime;
             yield return null;
         }
 
-        // 初期位置に戻す
-        targetRect.anchoredPosition = originalPosition;
+        // 初期位置に戻します
+        targetRectTransform.anchoredPosition = originalPosition;
         shakeCoroutine = null;
     }
 }

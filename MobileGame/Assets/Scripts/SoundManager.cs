@@ -1,7 +1,15 @@
 using UnityEngine;
-// BGMと効果音の再生を統合管理するシングルトンクラス。インスペクターからカスタム音源を登録でき、空欄の場合はシンセ音源を自動適用します。
+using System.Collections;
+
+/// <summary>
+/// BGMと効果音の再生を統合管理するシングルトンクラス。
+/// インスペクターからカスタム音源を登録でき、空欄の場合はシンセ音源を自動適用します。
+/// </summary>
 public class SoundManager : MonoBehaviour
 {
+    /// <summary>
+    /// サウンドマネージャーのシングルトンインスタンスを取得します。
+    /// </summary>
     public static SoundManager Instance { get; private set; }
 
     [Header("BGM用アセット（登録すると自動でフォールバック音源から差し替わります）")]
@@ -17,27 +25,52 @@ public class SoundManager : MonoBehaviour
     [SerializeField] private AudioClip customBuzzerSe;
     [SerializeField] private AudioClip customCrackSe;
 
-    private AudioSource bgmSource;
-    private AudioSource seSource;
+    private AudioSource backgroundMusicSource;
+    private AudioSource soundEffectSource;
 
-    private AudioClip activeTitleBgm;
-    private AudioClip activeGameBgm;
-    private AudioClip activeResultBgm;
+    private AudioClip activeTitleBackgroundMusic;
+    private AudioClip activeGameBackgroundMusic;
+    private AudioClip activeResultBackgroundMusic;
 
-    private AudioClip activePopSe;
-    private AudioClip activeShineSe;
-    private AudioClip activeChimeSe;
-    private AudioClip activeExplosionSe;
-    private AudioClip activeBuzzerSe;
-    private AudioClip activeCrackSe;
+    private AudioClip activePopSoundEffect;
+    private AudioClip activeShineSoundEffect;
+    private AudioClip activeChimeSoundEffect;
+    private AudioClip activeExplosionSoundEffect;
+    private AudioClip activeBuzzerSoundEffect;
+    private AudioClip activeCrackSoundEffect;
     private AudioClip activeTimeUpJingle;
 
-    private Coroutine bgmFadeCoroutine;
-    private const float TargetVolume = 0.5f; // デフォルトBGM音量
+    private Coroutine backgroundMusicFadeCoroutine;
+    
+    // --- 定数 ---
+    private const float TargetVolume = 0.5f; 
+    private const float SoundEffectVolume = 0.7f;
+    private const float TapeStopDuration = 1.0f;
+    private const float TimeUpJingleVolumeScale = 1.0f;
+    private const float TapeStopEndPitch = 0.01f;
+    private const float MinimumVolume = 0f;
+    private const float DefaultPitch = 1.0f;
+    private const float FadeDuration = 0.25f;
+    private const float CrackSoundVolumeScale = 1.2f;
+    private const float MaximumTimeRemaining = 30f;
+    private const float MaximumPitch = 1.6f;
+    private const float FeverPitchMultiplier = 1.25f;
+    private const float PausedVolume = 0.15f;
+    private const float MinimumTimeClamp = 0f;
+    private const float MaximumTimeClamp = 1f;
 
+    private const string TitleSceneName = "Title";
+    private const string GameSceneName = "Game";
+    private const string ResultSceneName = "Result";
+
+    private bool isFeverBackgroundMusicActive = false;
+
+    /// <summary>
+    /// シングルトンを初期化し、シーン間でオーディオを保持します。
+    /// </summary>
     private void Awake()
     {
-        // シングルトン化してシーンを跨いでも音響を保持する
+        // シングルトン化してシーンを跨いでも音響を保持します
         if (Instance == null)
         {
             Instance = this;
@@ -50,139 +83,159 @@ public class SoundManager : MonoBehaviour
             Destroy(gameObject);
         }
     }
-    // BGM用とSE用のオーディオソースを生成・設定する
+
+    /// <summary>
+    /// BGM用とSE用のオーディオソースを生成・設定します。
+    /// </summary>
     private void InitializeAudioSources()
     {
-        bgmSource = gameObject.AddComponent<AudioSource>();
-        bgmSource.loop = true;
-        bgmSource.playOnAwake = false;
-        bgmSource.volume = TargetVolume;
+        backgroundMusicSource = gameObject.AddComponent<AudioSource>();
+        backgroundMusicSource.loop = true;
+        backgroundMusicSource.playOnAwake = false;
+        backgroundMusicSource.volume = TargetVolume;
 
-        seSource = gameObject.AddComponent<AudioSource>();
-        seSource.loop = false;
-        seSource.playOnAwake = false;
-        seSource.volume = 0.7f;
+        soundEffectSource = gameObject.AddComponent<AudioSource>();
+        soundEffectSource.loop = false;
+        soundEffectSource.playOnAwake = false;
+        soundEffectSource.volume = SoundEffectVolume;
     }
-    // インスペクターで設定された音源を確認し、設定がない場合はシンセ自動生成音源をバインドする
+
+    /// <summary>
+    /// インスペクターで設定された音源を確認し、設定がない場合はシンセ自動生成音源をバインドします。
+    /// </summary>
     private void InitializeClips()
     {
         // BGMの設定
-        activeTitleBgm = customTitleBgm != null ? customTitleBgm : AudioSynth.CreateFutureFunkBgm();
-        activeGameBgm = customGameBgm != null ? customGameBgm : AudioSynth.CreateSalmonRunStyleBgm();
-        activeResultBgm = customResultBgm != null ? customResultBgm : AudioSynth.CreateLoFiBgm();
+        activeTitleBackgroundMusic = customTitleBgm != null ? customTitleBgm : AudioSynth.CreateFutureFunkBgm();
+        activeGameBackgroundMusic = customGameBgm != null ? customGameBgm : AudioSynth.CreateSalmonRunStyleBgm();
+        activeResultBackgroundMusic = customResultBgm != null ? customResultBgm : AudioSynth.CreateLoFiBgm();
 
         // SEの設定
-        activePopSe = customPopSe != null ? customPopSe : AudioSynth.CreatePopSound();
-        activeShineSe = customShineSe != null ? customShineSe : AudioSynth.CreateShineSound();
-        activeChimeSe = customChimeSe != null ? customChimeSe : AudioSynth.CreateChimeSound();
-        activeExplosionSe = customExplosionSe != null ? customExplosionSe : AudioSynth.CreateExplosionSound();
-        activeBuzzerSe = customBuzzerSe != null ? customBuzzerSe : AudioSynth.CreateBuzzerSound();
-        activeCrackSe = customCrackSe != null ? customCrackSe : AudioSynth.CreateCrackSound();
+        activePopSoundEffect = customPopSe != null ? customPopSe : AudioSynth.CreatePopSound();
+        activeShineSoundEffect = customShineSe != null ? customShineSe : AudioSynth.CreateShineSound();
+        activeChimeSoundEffect = customChimeSe != null ? customChimeSe : AudioSynth.CreateChimeSound();
+        activeExplosionSoundEffect = customExplosionSe != null ? customExplosionSe : AudioSynth.CreateExplosionSound();
+        activeBuzzerSoundEffect = customBuzzerSe != null ? customBuzzerSe : AudioSynth.CreateBuzzerSound();
+        activeCrackSoundEffect = customCrackSe != null ? customCrackSe : AudioSynth.CreateCrackSound();
         activeTimeUpJingle = AudioSynth.CreateTimeUpJingle();
     }
     
-    // ゲーム終了時にタイムアップジングルを鳴らし、BGMをテープストップ（急ブレーキ）で停止させる
+    /// <summary>
+    /// ゲーム終了時にタイムアップジングルを鳴らし、BGMをテープストップ（急ブレーキ）で停止させます。
+    /// </summary>
     public void PlayTimeUpJingleAndStopBgm()
     {
-        if (bgmFadeCoroutine != null)
+        if (backgroundMusicFadeCoroutine != null)
         {
-            StopCoroutine(bgmFadeCoroutine);
+            StopCoroutine(backgroundMusicFadeCoroutine);
         }
-        bgmFadeCoroutine = StartCoroutine(TimeUpTapeStopCoroutine());
+        backgroundMusicFadeCoroutine = StartCoroutine(TimeUpTapeStopCoroutine());
     }
 
-    private System.Collections.IEnumerator TimeUpTapeStopCoroutine()
+    /// <summary>
+    /// テープストップ効果のコルーチンです。
+    /// </summary>
+    private IEnumerator TimeUpTapeStopCoroutine()
     {
-        // タイムアップジングル（ホイッスル＋爆発）を再生
+        // タイムアップジングル（ホイッスル＋爆発）を再生します
         if (activeTimeUpJingle != null)
         {
-            seSource.PlayOneShot(activeTimeUpJingle, 1.0f);
+            soundEffectSource.PlayOneShot(activeTimeUpJingle, TimeUpJingleVolumeScale);
         }
 
-        // BGMを約1秒かけてギュイーンとピッチと音量を落として停止させる（テープストップ演出）
-        float duration = 1.0f;
-        float startPitch = bgmSource.pitch;
-        float startVol = bgmSource.volume;
-        float elapsedTime = 0f;
+        // BGMを約1秒かけてピッチと音量を急激に落として停止させます（テープストップ演出）
+        float startPitch = backgroundMusicSource.pitch;
+        float startVolume = backgroundMusicSource.volume;
+        float elapsedTime = MinimumVolume;
 
-        while (elapsedTime < duration)
+        while (elapsedTime < TapeStopDuration)
         {
             elapsedTime += Time.deltaTime;
-            float t = elapsedTime / duration;
-            // 2乗カーブで急激にピッチを落とす
-            bgmSource.pitch = Mathf.Lerp(startPitch, 0.01f, t * t);
-            bgmSource.volume = Mathf.Lerp(startVol, 0f, t);
+            float timeRatio = elapsedTime / TapeStopDuration;
+            
+            // 2乗カーブで急激にピッチを落とします
+            backgroundMusicSource.pitch = Mathf.Lerp(startPitch, TapeStopEndPitch, timeRatio * timeRatio);
+            backgroundMusicSource.volume = Mathf.Lerp(startVolume, MinimumVolume, timeRatio);
             yield return null;
         }
 
-        bgmSource.Stop();
-        bgmSource.pitch = 1.0f;
-        bgmSource.volume = TargetVolume;
-        bgmFadeCoroutine = null;
+        backgroundMusicSource.Stop();
+        backgroundMusicSource.pitch = DefaultPitch;
+        backgroundMusicSource.volume = TargetVolume;
+        backgroundMusicFadeCoroutine = null;
     }
-    // シーンに応じてBGMを切り替え、再生する
+
+    /// <summary>
+    /// シーンに応じてBGMを切り替え、再生します。
+    /// </summary>
     public void PlayBgmForScene(string sceneName)
     {
-        AudioClip nextBgm = null;
+        AudioClip nextBackgroundMusic = null;
 
-        if (sceneName == "Title")
+        if (sceneName == TitleSceneName)
         {
-            nextBgm = activeTitleBgm;
+            nextBackgroundMusic = activeTitleBackgroundMusic;
         }
-        else if (sceneName == "Game")
+        else if (sceneName == GameSceneName)
         {
-            nextBgm = activeGameBgm;
+            nextBackgroundMusic = activeGameBackgroundMusic;
         }
-        else if (sceneName == "Result")
+        else if (sceneName == ResultSceneName)
         {
-            nextBgm = activeResultBgm;
+            nextBackgroundMusic = activeResultBackgroundMusic;
         }
 
-        if (nextBgm != null && bgmSource.clip != nextBgm)
+        if (nextBackgroundMusic != null && backgroundMusicSource.clip != nextBackgroundMusic)
         {
-            if (bgmFadeCoroutine != null)
+            if (backgroundMusicFadeCoroutine != null)
             {
-                StopCoroutine(bgmFadeCoroutine);
+                StopCoroutine(backgroundMusicFadeCoroutine);
             }
-            bgmFadeCoroutine = StartCoroutine(FadeBgmCoroutine(nextBgm));
+            backgroundMusicFadeCoroutine = StartCoroutine(FadeBackgroundMusicCoroutine(nextBackgroundMusic));
         }
     }
 
-    // BGMを滑らかにフェードアウト・フェードインして切り替えるコルーチン
-    private System.Collections.IEnumerator FadeBgmCoroutine(AudioClip nextClip)
+    /// <summary>
+    /// BGMを滑らかにフェードアウト・フェードインして切り替えるコルーチンです。
+    /// </summary>
+    private IEnumerator FadeBackgroundMusicCoroutine(AudioClip nextClip)
     {
-        float fadeDuration = 0.25f; // 暗転演出と同期させる時間
-        float elapsedTime = 0f;
-        float startVol = bgmSource.volume;
+        float elapsedTime = MinimumVolume;
+        float startVolume = backgroundMusicSource.volume;
 
-        // 現在再生中のBGMをフェードアウト
-        if (bgmSource.isPlaying)
+        // 現在再生中のBGMをフェードアウトします
+        if (backgroundMusicSource.isPlaying)
         {
-            while (elapsedTime < fadeDuration)
+            while (elapsedTime < FadeDuration)
             {
                 elapsedTime += Time.deltaTime;
-                bgmSource.volume = Mathf.Lerp(startVol, 0f, elapsedTime / fadeDuration);
+                backgroundMusicSource.volume = Mathf.Lerp(startVolume, MinimumVolume, elapsedTime / FadeDuration);
                 yield return null;
             }
-            bgmSource.Stop();
+            backgroundMusicSource.Stop();
         }
 
-        bgmSource.clip = nextClip;
-        bgmSource.pitch = 1.0f; // 切り替え時にピッチをリセット
-        bgmSource.Play();
+        backgroundMusicSource.clip = nextClip;
+        
+        // 切り替え時にピッチをリセットします
+        backgroundMusicSource.pitch = DefaultPitch; 
+        backgroundMusicSource.Play();
 
-        // 新しいBGMをフェードイン
-        elapsedTime = 0f;
-        while (elapsedTime < fadeDuration)
+        // 新しいBGMをフェードインします
+        elapsedTime = MinimumVolume;
+        while (elapsedTime < FadeDuration)
         {
             elapsedTime += Time.deltaTime;
-            bgmSource.volume = Mathf.Lerp(0f, TargetVolume, elapsedTime / fadeDuration);
+            backgroundMusicSource.volume = Mathf.Lerp(MinimumVolume, TargetVolume, elapsedTime / FadeDuration);
             yield return null;
         }
-        bgmSource.volume = TargetVolume;
-        bgmFadeCoroutine = null;
+        backgroundMusicSource.volume = TargetVolume;
+        backgroundMusicFadeCoroutine = null;
     }
-    // 的の種類に応じたタップ効果音を再生する
+
+    /// <summary>
+    /// 的の種類に応じたタップ効果音を再生します。
+    /// </summary>
     public void PlaySe(TargetType type)
     {
         AudioClip clipToPlay = null;
@@ -190,100 +243,115 @@ public class SoundManager : MonoBehaviour
         switch (type)
         {
             case TargetType.Normal:
-                clipToPlay = activePopSe;
+                clipToPlay = activePopSoundEffect;
                 break;
             case TargetType.Gold:
-                clipToPlay = activeShineSe;
+                clipToPlay = activeShineSoundEffect;
                 break;
             case TargetType.Bomb:
-                clipToPlay = activeExplosionSe;
+                clipToPlay = activeExplosionSoundEffect;
                 break;
             case TargetType.Time:
-                clipToPlay = activeChimeSe;
+                clipToPlay = activeChimeSoundEffect;
                 break;
         }
 
         if (clipToPlay != null)
         {
-            seSource.PlayOneShot(clipToPlay);
+            soundEffectSource.PlayOneShot(clipToPlay);
         }
     }
-    // ミスタップ時のブザー警告音を再生する
+
+    /// <summary>
+    /// ミスタップ時のブザー警告音を再生します。
+    /// </summary>
     public void PlayBuzzer()
     {
-        if (activeBuzzerSe != null)
+        if (activeBuzzerSoundEffect != null)
         {
-            seSource.PlayOneShot(activeBuzzerSe);
+            soundEffectSource.PlayOneShot(activeBuzzerSoundEffect);
         }
     }
-    // 画面にヒビが入った際の音を再生する
+
+    /// <summary>
+    /// 画面にヒビが入った際の音を再生します。
+    /// </summary>
     public void PlayCrackSound()
     {
-        if (activeCrackSe != null)
+        if (activeCrackSoundEffect != null)
         {
-            seSource.PlayOneShot(activeCrackSe, 1.2f);
+            soundEffectSource.PlayOneShot(activeCrackSoundEffect, CrackSoundVolumeScale);
         }
     }
-    private bool isFeverBgmActive = false;
 
-    // フィーバー時のBGM再生速度（ピッチ）とテンポを加速・リセットする
-    public void SetBgmFeverState(bool active)
+    /// <summary>
+    /// フィーバー時のBGM再生速度（ピッチ）とテンポを加速・リセットします。
+    /// </summary>
+    public void SetBgmFeverState(bool isActive)
     {
-        isFeverBgmActive = active;
-        UpdateBgmPitch();
+        isFeverBackgroundMusicActive = isActive;
+        UpdateBackgroundMusicPitch();
     }
 
+    /// <summary>
+    /// ゲーム状態に基づいて、毎フレームBGMのピッチを更新します。
+    /// </summary>
     private void Update()
     {
-        UpdateBgmPitch();
+        UpdateBackgroundMusicPitch();
     }
 
-    // ゲーム残り時間とフィーバー状態に基づいてBGMのピッチを更新します
-    private void UpdateBgmPitch()
+    /// <summary>
+    /// ゲーム残り時間とフィーバー状態に基づいてBGMのピッチを更新します。
+    /// </summary>
+    private void UpdateBackgroundMusicPitch()
     {
-        if (bgmSource == null) return;
+        if (backgroundMusicSource == null) return;
 
-        // ゲームシーンかつゲーム用BGMが再生されている場合のみ、時間に応じてリアルタイムに加速
-        if (UnityEngine.SceneManagement.SceneManager.GetActiveScene().name == "Game" && bgmSource.clip == activeGameBgm)
+        // ゲームシーンかつゲーム用BGMが再生されている場合のみ、時間に応じてリアルタイムに加速させます
+        if (UnityEngine.SceneManagement.SceneManager.GetActiveScene().name == GameSceneName && backgroundMusicSource.clip == activeGameBackgroundMusic)
         {
             GameDirector gameDirector = FindObjectOfType<GameDirector>();
-            // 開始カウントダウン中やポーズ中などは加速させず、等倍（Playing中のみ加速）
+            
+            // 開始カウントダウン中やポーズ中などは加速させず、等倍（Playing中のみ加速）にします
             if (gameDirector != null && gameDirector.CurrentState == GameState.Playing)
             {
                 TimeManager timeManager = FindObjectOfType<TimeManager>();
                 if (timeManager != null && !timeManager.IsTimeUp)
                 {
-                    // 残り30秒でピッチ1.0、0秒に近づくほどピッチ1.6まで滑らかに加速
-                    float t = Mathf.Clamp01((30f - timeManager.RemainingTime) / 30f);
-                    float basePitch = Mathf.Lerp(1.0f, 1.6f, t);
+                    // 残り30秒でピッチ1.0、0秒に近づくほどピッチ1.6まで滑らかに加速させます
+                    float timeRatio = Mathf.Clamp((MaximumTimeRemaining - timeManager.RemainingTime) / MaximumTimeRemaining, MinimumTimeClamp, MaximumTimeClamp);
+                    float basePitch = Mathf.Lerp(DefaultPitch, MaximumPitch, timeRatio);
                     
-                    bgmSource.pitch = isFeverBgmActive ? basePitch * 1.25f : basePitch;
+                    backgroundMusicSource.pitch = isFeverBackgroundMusicActive ? basePitch * FeverPitchMultiplier : basePitch;
                 }
                 else
                 {
-                    bgmSource.pitch = 1.0f;
+                    backgroundMusicSource.pitch = DefaultPitch;
                 }
             }
             else
             {
-                bgmSource.pitch = 1.0f;
+                backgroundMusicSource.pitch = DefaultPitch;
             }
         }
         else
         {
-            if (bgmSource.pitch != 1.0f)
+            if (backgroundMusicSource.pitch != DefaultPitch)
             {
-                bgmSource.pitch = 1.0f;
+                backgroundMusicSource.pitch = DefaultPitch;
             }
         }
     }
 
-    // ポーズ中にBGMのボリュームを減衰・復元する（ポーズ演出用）
-    public void SetBgmPausedState(bool paused)
+    /// <summary>
+    /// ポーズ中にBGMのボリュームを減衰・復元します（ポーズ演出用）。
+    /// </summary>
+    public void SetBgmPausedState(bool isPaused)
     {
-        if (bgmSource != null)
+        if (backgroundMusicSource != null)
         {
-            bgmSource.volume = paused ? 0.15f : TargetVolume;
+            backgroundMusicSource.volume = isPaused ? PausedVolume : TargetVolume;
         }
     }
 }

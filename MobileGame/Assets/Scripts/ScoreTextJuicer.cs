@@ -1,54 +1,69 @@
 using System.Collections;
 using UnityEngine;
-// スコア加算の瞬間的な手応えを表現するため、スコアテキストを一瞬拡大（ポップアップ）させて滑らかに戻す演出クラス
+
+/// <summary>
+/// スコア加算の瞬間的な手応えを表現するため、スコアテキストを一瞬拡大（ポップアップ）させて滑らかに戻す演出クラス
+/// </summary>
 public class ScoreTextJuicer : MonoBehaviour
 {
-    private RectTransform targetRect;
+    private RectTransform targetRectTransform;
     private Vector3 originalScale;
     private Coroutine juiceCoroutine;
+    
     private const float JuiceScaleMultiplier = 1.3f;
     private const float Duration = 0.2f;
+    private const float InitialElapsedTime = 0f;
 
+    /// <summary>
+    /// 参照を初期化し、テキストの元のスケールを保存します。
+    /// </summary>
     private void Awake()
     {
-        targetRect = GetComponent<RectTransform>();
-        if (targetRect != null)
+        targetRectTransform = GetComponent<RectTransform>();
+        if (targetRectTransform != null)
         {
-            originalScale = targetRect.localScale;
+            originalScale = targetRectTransform.localScale;
         }
     }
-    // スコアテキストのポップアップ拡縮アニメーションをトリガーします。
+
+    /// <summary>
+    /// スコアテキストのポップアップ拡縮アニメーションをトリガーします。
+    /// </summary>
     public void TriggerJuice()
     {
-        if (targetRect == null) return;
+        if (targetRectTransform == null) return;
 
         // 実行中の演出があれば初期スケールに戻してリスタート
         if (juiceCoroutine != null)
         {
             StopCoroutine(juiceCoroutine);
-            targetRect.localScale = originalScale;
+            targetRectTransform.localScale = originalScale;
         }
 
         juiceCoroutine = StartCoroutine(JuiceCoroutine());
     }
-    // サイン波のカーブに沿って滑らかにポップさせるコルーチン
+
+    /// <summary>
+    /// サイン波のカーブに沿って滑らかにポップさせるコルーチン
+    /// </summary>
     private IEnumerator JuiceCoroutine()
     {
-        float elapsed = 0f;
+        float elapsedTime = InitialElapsedTime;
         Vector3 peakScale = originalScale * JuiceScaleMultiplier;
 
-        while (elapsed < Duration)
+        while (elapsedTime < Duration)
         {
-            float t = elapsed / Duration;
+            float timeRatio = elapsedTime / Duration;
+            
             // 0度〜180度のサイン波（0 -> 1 -> 0）をスケール倍率に適用
-            float currentScalePercent = Mathf.Sin(t * Mathf.PI);
-            targetRect.localScale = Vector3.Lerp(originalScale, peakScale, currentScalePercent);
+            float currentScalePercentage = Mathf.Sin(timeRatio * Mathf.PI);
+            targetRectTransform.localScale = Vector3.Lerp(originalScale, peakScale, currentScalePercentage);
 
-            elapsed += Time.unscaledDeltaTime;
+            elapsedTime += Time.unscaledDeltaTime;
             yield return null;
         }
 
-        targetRect.localScale = originalScale;
+        targetRectTransform.localScale = originalScale;
         juiceCoroutine = null;
     }
 }

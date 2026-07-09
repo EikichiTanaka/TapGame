@@ -1,62 +1,218 @@
 using System.Collections;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
-// ゲーム共通のシンボルである「的（ターゲット）」の巨大化と破裂（ポップ）を模した滑らかな画面遷移を管理するクラス
+
+/// <summary>
+/// ターゲットバーストアニメーション効果を使用して、スムーズなシーン遷移を管理します。
+/// </summary>
 public class SceneTransitionManager : MonoBehaviour
 {
+    /// <summary>
+    /// SceneTransitionManagerのシングルトンインスタンス。
+    /// </summary>
     public static SceneTransitionManager Instance { get; private set; }
 
     [SerializeField] private RectTransform canvasTransform = default;
     [SerializeField] private CanvasGroup fadeCanvasGroup = default;
     [SerializeField] private Image fullScreenOverlayImage = default;
 
-    // --- 演出設定定数（マジックナンバーの排除） ---
-    private const float OutDuration = 0.4f;            // 的が巨大化して画面を隠すまでの時間（秒）
-    private const float InDuration = 0.4f;             // シーン切り替え後に覆いが消えるまでの時間（秒）
-    private const float MaxTargetScale = 45f;          // 画面全体を完全に覆うための的の最大拡大スケール
-    private const float BurstParticleDuration = 0.5f;   // 破片が飛び散って消えるまでの時間（秒）
-    private const int BurstParticleCount = 12;         // 破裂時に飛び散る破片（パーティクル）の数
+    // --- 定数 ---
+    private const float OutDuration = 0.4f;
+    private const float InDuration = 0.4f;
+    private const float MaxTargetScale = 45f;
+    private const float BurstParticleDuration = 0.5f;
+    
+    private const int ThemeIndexNormal = 0;
+    private const int ThemeIndexTime = 1;
+    private const int ThemeIndexBomb = 2;
+    private const int ThemeIndexGold = 3;
 
-    // --- 的のカラーテーマパレット（実際の的と合わせた鮮やかな色合い） ---
-    private static readonly Color[] ThemeColors = new Color[]
+    private const float ThemeRedR = 1f;
+    private const float ThemeRedG = 0.2f;
+    private const float ThemeRedB = 0.2f;
+    private const float ThemeGreenR = 0.2f;
+    private const float ThemeGreenG = 0.8f;
+    private const float ThemeGreenB = 0.2f;
+    private const float ThemeBlueR = 0.2f;
+    private const float ThemeBlueG = 0.2f;
+    private const float ThemeBlueB = 1f;
+    private const float ThemeGoldR = 1f;
+    private const float ThemeGoldG = 0.8f;
+    private const float ThemeGoldB = 0f;
+    private const float ColorAlphaFull = 1f;
+
+    private const float BaseEasePower = 3f;
+    private const float BounceProgressThreshold = 0.8f;
+    private const float BounceMaxScaleFactor = 1.1f;
+    private const float BounceMinScaleFactor = 1.0f;
+    private const float BounceDurationFactor = 0.2f;
+    private const float SpinAngle = -180f;
+
+    private const float ShockwaveSize = 100f;
+    private const float ShockwaveStartScale = 0.1f;
+    private const float ShockwaveAlpha = 0.8f;
+    private const float ShakeDuration = 0.2f;
+    private const float ShakeMagHeavy = 15f;
+    private const float ShakeMagNormal = 8f;
+
+    private const int IncreasedParticleCount = 24;
+    private const float MinParticleSize = 15f;
+    private const float MaxParticleSize = 60f;
+    private const float MinParticleBrightness = 0.8f;
+    private const float MaxParticleBrightness = 1.2f;
+    private const float FullCircleDegrees = 360f;
+    private const float AngleJitter = 10f;
+    private const float MinParticleSpeed = 600f;
+    private const float MaxParticleSpeed = 1500f;
+    private const float ParticleGravity = 900f;
+    private const float ShockwaveExpansionDuration = 0.15f;
+    private const float ShockwaveMaxScale = 8f;
+    private const float ParticleSpeedPower = 4f;
+
+    private const int CircleSpriteSize = 128;
+    private const float CircleRadiusMargin = 2f;
+    private const float CircleAlphaOffset = 0.5f;
+
+    private const float TargetContainerSize = 150f;
+    private const float InnerRingAnchorMin = 0.15f;
+    private const float InnerRingAnchorMax = 0.85f;
+    private const float CenterDotAnchorMin = 0.4f;
+    private const float CenterDotAnchorMax = 0.6f;
+    private const int CanvasSortingOrder = 999;
+
+    private const int GridColumns = 14;
+    private const int GridRows = 24;
+    private const float GridJitterRatio = 0.48f;
+    private const float SplitProbabilityThreshold = 0.5f;
+    private const int TriangleHalves = 2;
+
+    private const int TriangleVerticesInt = 3;
+    private const float TriangleVerticesCount = 3f;
+
+    private const float ForceDistanceMultiplier = 0.4f;
+    private const float ForceMinClamp = 0.2f;
+    private const float ForceMaxClamp = 1f;
+    private const float MinExplosionForce = 500f;
+    private const float MaxExplosionForce = 1500f;
+    private const float MinUpwardBounce = 300f;
+    private const float MaxUpwardBounce = 700f;
+    private const float MinAngularVel = -500f;
+    private const float MaxAngularVel = 500f;
+    private const float MinAngularVelZ = -360f;
+    private const float MaxAngularVelZ = 360f;
+
+    private const float ShatterCrackDuration = 0.8f;
+    private const float CrackChancePower = 3f;
+    private const float BaseCrackChanceMultiplier = 0.5f;
+    private const float CrackScaleThreshold = 0.99f;
+    private const float CrackDistDivisor = 0.5f;
+    private const float CrackProgressMultiplier = 0.8f;
+    private const float CrackedScaleValue = 0.98f;
+    private const float ShatterFreezeDuration = 0.1f;
+
+    private const float GravityShatter = 2500f;
+    private const float FallDuration = 1.3f;
+    private const float SlowMoDuration = 0.2f;
+    private const float SlowMoTimeScale = 0.05f;
+    private const float FastDropTimeScale = 2.5f;
+
+    private const float GlassBaseColorR = 0.6f;
+    private const float GlassBaseColorG = 0.8f;
+    private const float GlassBaseColorB = 0.95f;
+    private const float GlassBaseColorA = 0.9f;
+    private const float SpecularPower = 8f;
+
+    private const float FloatZero = 0f;
+    private const float FloatOne = 1f;
+    private const int IntZero = 0;
+
+    // --- プロパティ ---
+
+    /// <summary>
+    /// 遷移に使用されるテーマカラーの配列を取得します。
+    /// </summary>
+    private static Color[] ThemeColors { get; } = new Color[]
     {
-        new Color(1f, 0.2f, 0.2f, 1f),   // 赤 (Normal)
-        new Color(0.2f, 0.8f, 0.2f, 1f), // 緑 (Time)
-        new Color(0.2f, 0.2f, 1f, 1f),   // 青 (Bomb)
-        new Color(1f, 0.8f, 0f, 1f)      // 金 (Gold)
+        new Color(ThemeRedR, ThemeRedG, ThemeRedB, ColorAlphaFull),
+        new Color(ThemeGreenR, ThemeGreenG, ThemeGreenB, ColorAlphaFull),
+        new Color(ThemeBlueR, ThemeBlueG, ThemeBlueB, ColorAlphaFull),
+        new Color(ThemeGoldR, ThemeGoldG, ThemeGoldB, ColorAlphaFull)
     };
 
-    // --- 内部キャッシュ・状態 ---
     private Sprite circleSprite;
     private bool isTransitioning = false;
 
-    // 破裂（ポップ）演出用パーティクルとしての情報を保持する構造体
+    /// <summary>
+    /// 遷移バーストパーティクルの情報を保持します。
+    /// </summary>
     private struct TransitionParticle
     {
-        public RectTransform transform;
-        public Image image;
-        public Vector2 velocity;
-        public float baseSpeed;
+        /// <summary>
+        /// パーティクルのRectTransform。
+        /// </summary>
+        public RectTransform RectTransform { get; set; }
+
+        /// <summary>
+        /// パーティクルのImageコンポーネント。
+        /// </summary>
+        public Image ParticleImage { get; set; }
+
+        /// <summary>
+        /// パーティクルの現在の速度。
+        /// </summary>
+        public Vector2 Velocity { get; set; }
+
+        /// <summary>
+        /// パーティクルの基本速度。
+        /// </summary>
+        public float BaseSpeed { get; set; }
     }
 
-
-
-    // 画面割れ（グラスクラッシュ）演出用の破片情報を保持するクラス
+    /// <summary>
+    /// ガラスの破片（シャード）の情報を保持します。
+    /// </summary>
     private class ShatterShard
     {
-        public RectTransform transform;
-        public TriangleImage triangleImage;
-        public Vector2 velocity;
-        public Vector3 angularVelocity3D;
-        public Vector2 nearestCrack;
-        public float distToCrack;
+        /// <summary>
+        /// 破片のRectTransform。
+        /// </summary>
+        public RectTransform RectTransform { get; set; }
+
+        /// <summary>
+        /// 破片のTriangleImageコンポーネント。
+        /// </summary>
+        public TriangleImage TriangleImage { get; set; }
+
+        /// <summary>
+        /// 破片の現在の速度。
+        /// </summary>
+        public Vector2 Velocity { get; set; }
+
+        /// <summary>
+        /// 3D空間における角速度。
+        /// </summary>
+        public Vector3 AngularVelocity3D { get; set; }
+
+        /// <summary>
+        /// 最も近いひび割れのポイント。
+        /// </summary>
+        public Vector2 NearestCrack { get; set; }
+
+        /// <summary>
+        /// 最も近いひび割れポイントまでの距離。
+        /// </summary>
+        public float DistToCrack { get; set; }
     }
 
-    // ゲーム起動時に自動的にマネージャーを生成し、どのシーンから開始してもトランジションが機能するようにします
+    /// <summary>
+    /// シーンがロードされる前に、SceneTransitionManagerを自動的に初期化します。
+    /// </summary>
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
     private static void AutoInitialize()
     {
+        // どのエントリポイントからでも遷移がスムーズに動作するように、存在しない場合はシングルトンインスタンスをセットアップします
         if (Instance == null)
         {
             GameObject managerObject = new GameObject("SceneTransitionManager");
@@ -65,8 +221,12 @@ public class SceneTransitionManager : MonoBehaviour
         }
     }
 
+    /// <summary>
+    /// スクリプトインスタンスがロードされるときに呼び出されます。
+    /// </summary>
     private void Awake()
     {
+        // シーンのロード間で重複を避けるためにシングルトンパターンを強制します
         if (Instance == null)
         {
             Instance = this;
@@ -74,33 +234,38 @@ public class SceneTransitionManager : MonoBehaviour
         }
         else if (Instance != this)
         {
-            // 重複を防ぐため、既にシングルトンインスタンスがある場合は自身を破棄します
             Destroy(gameObject);
             return;
         }
 
-        // 動的な円形グラフィックの初期生成
+        // 遷移のビジュアルに必要な動的な円のグラフィックを初期化します
         if (circleSprite == null)
         {
             circleSprite = CreateCircleSprite();
         }
 
-        // 必要なUIキャンバスが存在しない場合は自動構築します
+        // 参照の欠落を避けるため、動的にUIキャンバスを準備します
         EnsureFadeCanvasExists();
     }
 
+    /// <summary>
+    /// 最初のフレーム更新の前に呼び出されます。
+    /// </summary>
     private void Start()
     {
-        // 最初のシーンに対応するBGMを再生します
+        // 開始時に初期シーンに適切なBGMを再生します
         if (SoundManager.Instance != null)
         {
             SoundManager.Instance.PlayBgmForScene(SceneManager.GetActiveScene().name);
         }
     }
 
+    /// <summary>
+    /// MonoBehaviourが破棄されるときに呼び出されます。
+    /// </summary>
     private void OnDestroy()
     {
-        // メモリリークを防止するため、動的に生成したテクスチャおよびスプライトを明示的に解放します
+        // エンジンでのメモリリークを防ぐため、動的に作成されたアセットをクリーンアップします
         if (circleSprite != null)
         {
             if (circleSprite.texture != null)
@@ -110,115 +275,132 @@ public class SceneTransitionManager : MonoBehaviour
             Destroy(circleSprite);
         }
     }
-    // 現在の画面でタップされた位置から的を巨大化させ、指定シーンロード後に破裂演出を行いながら遷移します
+
+    /// <summary>
+    /// 指定されたシーンへのフェード遷移を開始します。
+    /// </summary>
+    /// <param name="sceneName">ロードするシーンの名前。</param>
     public void LoadSceneWithFade(string sceneName)
     {
-        // 多重遷移や連打によるバグを防ぐため、遷移中は何もしない
+        // 遷移が既に進行中の場合、重複する遷移を防止します
         if (isTransitioning) return;
         
         StartCoroutine(FadeAndLoadCoroutine(sceneName));
     }
-    // 現在のゲーム画面をキャプチャし、バラバラに砕け散るガラスクラッシュ演出を行いながら指定シーンへ遷移します
+
+    /// <summary>
+    /// 指定されたシーンへのガラスが割れる遷移を開始します。
+    /// </summary>
+    /// <param name="sceneName">ロードするシーンの名前。</param>
     public void LoadSceneWithShatter(string sceneName)
     {
-        // 多重遷移を防ぐため、遷移中は入力を受け付けません
+        // 信頼性の高いロジックを確保するため、重複する遷移を防止します
         if (isTransitioning) return;
         
         StartCoroutine(ShatterAndLoadCoroutine(sceneName));
     }
-    // 画面遷移の演出工程を一括制御するメインコルーチン
+
+    /// <summary>
+    /// フェードアウトとロードのプロセスを処理するコルーチン。
+    /// </summary>
+    /// <param name="sceneName">ロードするシーンの名前。</param>
+    /// <returns>コルーチンの列挙子。</returns>
     private IEnumerator FadeAndLoadCoroutine(string sceneName)
     {
         isTransitioning = true;
         
-        // 演出中の誤タップを防ぐため、レイキャストをブロックします
+        // 偶発的な入力を避けるため、遷移中のユーザー操作をブロックします
         if (fadeCanvasGroup != null)
         {
             fadeCanvasGroup.blocksRaycasts = true;
         }
 
-        // ご要望に従い、演出の起点をタップ位置ではなく「画面中央（ローカル座標 zero）」に統一します
+        // 画面中央の遷移グラフィックの開始点を定義します
         Vector2 centerPosition = Vector2.zero;
 
-        // 毎回異なる楽しさを出すため、今回の遷移カラーをランダムに決定
-        Color themeColor = ThemeColors[Random.Range(0, ThemeColors.Length)];
+        // 遷移を新鮮に保つため、ランダムなテーマカラーを選択します
+        Color themeColor = ThemeColors[Random.Range(ThemeIndexNormal, ThemeColors.Length)];
 
-        // 的の3重サークル構造UIを画面中央に動的生成
+        // ターゲットUIグラフィックを動的に生成します
         GameObject transitionTarget = CreateTargetUI(centerPosition, themeColor);
         RectTransform targetRect = transitionTarget.GetComponent<RectTransform>();
 
-        // 【巨大化フェーズ】的が回転し、弾むように拡大して画面を覆い尽くします
-        float elapsedTime = 0f;
+        // フェーズ1：ターゲットUIが画面を覆うように外側に広がるアニメーション
+        float elapsedTime = FloatZero;
         while (elapsedTime < OutDuration)
         {
             float progress = elapsedTime / OutDuration;
-            // イーズアウト（減速）のカーブをベースに適用
-            float easeOutT = 1f - Mathf.Pow(1f - progress, 3f);
             
-            // 改善案：拡大の最後に少しだけ行き過ぎてから元のスケールに戻る「弾性（バウンス）演出」を追加
+            // スムーズな爆発効果のためのイージングを計算します
+            float easeOutValue = FloatOne - Mathf.Pow(FloatOne - progress, BaseEasePower);
+            
             float scaleFactor;
-            if (progress < 0.8f)
+            // ダイナミックなインパクトを与えるため、拡張の終わりにバウンス効果を適用します
+            if (progress < BounceProgressThreshold)
             {
-                scaleFactor = Mathf.Lerp(0f, 1.1f, progress / 0.8f);
+                scaleFactor = Mathf.Lerp(FloatZero, BounceMaxScaleFactor, progress / BounceProgressThreshold);
             }
             else
             {
-                scaleFactor = Mathf.Lerp(1.1f, 1.0f, (progress - 0.8f) / 0.2f);
+                scaleFactor = Mathf.Lerp(BounceMaxScaleFactor, BounceMinScaleFactor, (progress - BounceProgressThreshold) / BounceDurationFactor);
             }
-            float scale = scaleFactor * MaxTargetScale;
-            targetRect.localScale = new Vector3(scale, scale, 1f);
+            
+            float currentScale = scaleFactor * MaxTargetScale;
+            targetRect.localScale = new Vector3(currentScale, currentScale, FloatOne);
 
-            // 改善案：時計回りにスピンしながら拡大することで、よりダイナミックな躍動感をプラス
-            targetRect.localRotation = Quaternion.Euler(0f, 0f, easeOutT * -180f);
+            // ダイナミックな感覚を強調するためにスピンアニメーションを適用します
+            targetRect.localRotation = Quaternion.Euler(FloatZero, FloatZero, easeOutValue * SpinAngle);
             
             elapsedTime += Time.deltaTime;
             yield return null;
         }
-        targetRect.localScale = new Vector3(MaxTargetScale, MaxTargetScale, 1f);
+        
+        // 最終的なスケールと回転が完璧に設定されていることを確認します
+        targetRect.localScale = new Vector3(MaxTargetScale, MaxTargetScale, FloatOne);
         targetRect.localRotation = Quaternion.identity;
 
-        // 画面が完全に覆われた瞬間に、完全な遮蔽用フルスクリーンイメージをアクティブ化
+        // ターゲットが完全に拡張したらフルスクリーンオーバーレイを有効にしてロードを隠します
         if (fullScreenOverlayImage != null)
         {
             fullScreenOverlayImage.color = themeColor;
-            fadeCanvasGroup.alpha = 1f;
+            fadeCanvasGroup.alpha = FloatOne;
         }
 
-        // 役目を終えた拡大中の的UIオブジェクトを破棄（フルスクリーンイメージが裏を隠し続けます）
+        // オーバーレイがカバーを処理するようになったため、動的な遷移グラフィックを削除します
         Destroy(transitionTarget);
 
-        // 暗転した状態で新しいシーンをロード
+        // 単色の画面の背後で新しいシーンをロードします
         SceneManager.LoadScene(sceneName);
 
-        // BGMの切り替えを実行
+        // 新しいシーンのBGMを更新します
         if (SoundManager.Instance != null)
         {
             SoundManager.Instance.PlayBgmForScene(sceneName);
         }
 
-        // ロードの引っかかりを考慮し、わずかに1フレームだけ次の演出まで猶予を置きます
+        // シーンのロードが落ち着き、オブジェクトがインスタンス化されるまで1フレーム待ちます
         yield return null;
 
-        // 遷移先に入った瞬間に、画面中央から破片を飛び散らせる破裂演出を開始
+        // 爆発をシミュレートするために、新しいシーンでバーストアニメーションを開始します
         StartCoroutine(BurstParticlesCoroutine(centerPosition, themeColor));
 
-        // 【フェードインフェーズ】フルスクリーン遮蔽パネルを滑らかにフェードアウト
-        elapsedTime = 0f;
+        // フェーズ2：オーバーレイをスムーズにフェードアウトしてシーンを表示します
+        elapsedTime = FloatZero;
         while (elapsedTime < InDuration)
         {
             float progress = elapsedTime / InDuration;
             if (fadeCanvasGroup != null)
             {
-                fadeCanvasGroup.alpha = 1f - progress;
+                fadeCanvasGroup.alpha = FloatOne - progress;
             }
             elapsedTime += Time.deltaTime;
             yield return null;
         }
 
-        // すべての処理が終了したため、画面タップのブロックを解除して状態をクリア
+        // UIの状態をクリーンアップし、操作を復元します
         if (fadeCanvasGroup != null)
         {
-            fadeCanvasGroup.alpha = 0f;
+            fadeCanvasGroup.alpha = FloatZero;
             fadeCanvasGroup.blocksRaycasts = false;
         }
         
@@ -229,104 +411,99 @@ public class SceneTransitionManager : MonoBehaviour
 
         isTransitioning = false;
     }
-    // シーン遷移完了時に、画面中央から破片が飛び散るポップ演出を制御するコルーチン
-    private IEnumerator BurstParticlesCoroutine(Vector2 position, Color color)
-    {
-        const float ShockwaveSize = 100f;
-        const float ShockwaveStartScale = 0.1f;
-        const float ShockwaveAlpha = 0.8f;
-        const float ShakeDuration = 0.2f;
-        const float ShakeMagHeavy = 15f;
-        const float ShakeMagNormal = 8f;
 
-        // 改善案：破裂感を最大化するための「ショックウェーブ（衝撃波）」エフェクトの動的作成
+    /// <summary>
+    /// シーンのロード時にパーティクルバーストアニメーションを処理するコルーチン。
+    /// </summary>
+    /// <param name="burstPosition">バーストの発生元の位置。</param>
+    /// <param name="burstColor">パーティクルの色。</param>
+    /// <returns>コルーチンの列挙子。</returns>
+    private IEnumerator BurstParticlesCoroutine(Vector2 burstPosition, Color burstColor)
+    {
+        // 衝撃波エフェクトの視覚表現を作成します
         GameObject shockwaveObject = new GameObject("TransitionShockwave", typeof(RectTransform), typeof(Image));
         shockwaveObject.transform.SetParent(canvasTransform, false);
+        
         RectTransform shockwaveRect = shockwaveObject.GetComponent<RectTransform>();
-        shockwaveRect.anchoredPosition = position;
+        shockwaveRect.anchoredPosition = burstPosition;
         shockwaveRect.sizeDelta = new Vector2(ShockwaveSize, ShockwaveSize);
-        shockwaveRect.localScale = new Vector3(ShockwaveStartScale, ShockwaveStartScale, 1f);
+        shockwaveRect.localScale = new Vector3(ShockwaveStartScale, ShockwaveStartScale, FloatOne);
 
         Image shockwaveImage = shockwaveObject.GetComponent<Image>();
         shockwaveImage.sprite = circleSprite;
-        shockwaveImage.color = new Color(1f, 1f, 1f, ShockwaveAlpha); // 半透明の白
+        shockwaveImage.color = new Color(FloatOne, FloatOne, FloatOne, ShockwaveAlpha);
         shockwaveImage.raycastTarget = false;
 
-        // 改善案：的のカラーに対応する効果音（SoundManager）と画面揺れ（ScreenShaker）をトリガーします
+        // ゲームのアクションに合わせて、カラーテーマに基づいた適切な効果音を再生します
         if (SoundManager.Instance != null)
         {
-            if (color == ThemeColors[0]) SoundManager.Instance.PlaySe(TargetType.Normal);      // 赤 ➡️ ポップ音
-            else if (color == ThemeColors[1]) SoundManager.Instance.PlaySe(TargetType.Time);   // 緑 ➡️ チャイム音
-            else if (color == ThemeColors[2]) SoundManager.Instance.PlaySe(TargetType.Bomb);   // 青 ➡️ 爆発音
-            else if (color == ThemeColors[3]) SoundManager.Instance.PlaySe(TargetType.Gold);   // 金 ➡️ シャイーン音
+            if (burstColor == ThemeColors[ThemeIndexNormal]) SoundManager.Instance.PlaySe(TargetType.Normal);
+            else if (burstColor == ThemeColors[ThemeIndexTime]) SoundManager.Instance.PlaySe(TargetType.Time);
+            else if (burstColor == ThemeColors[ThemeIndexBomb]) SoundManager.Instance.PlaySe(TargetType.Bomb);
+            else if (burstColor == ThemeColors[ThemeIndexGold]) SoundManager.Instance.PlaySe(TargetType.Gold);
         }
 
+        // インパクトを強調するために画面の揺れを適用します
         if (ScreenShaker.Instance != null)
         {
-            // 青（爆弾色）の時は他よりも少し激しめに画面を揺らします
-            float shakeMagnitude = (color == ThemeColors[2]) ? ShakeMagHeavy : ShakeMagNormal;
+            float shakeMagnitude = (burstColor == ThemeColors[ThemeIndexBomb]) ? ShakeMagHeavy : ShakeMagNormal;
             ScreenShaker.Instance.TriggerShake(ShakeDuration, shakeMagnitude);
         }
 
-        // 破片パーティクルの生成
-        int particleCount = 24; // 破片の数を増やして豪華に
-        TransitionParticle[] particles = new TransitionParticle[particleCount];
+        // 個別のバーストパーティクルを生成します
+        TransitionParticle[] particles = new TransitionParticle[IncreasedParticleCount];
 
-        for (int i = 0; i < particleCount; i++)
+        for (int index = IntZero; index < IncreasedParticleCount; index++)
         {
             GameObject particleObject = new GameObject("TransitionParticle", typeof(RectTransform), typeof(Image));
             particleObject.transform.SetParent(canvasTransform, false);
 
             RectTransform particleRect = particleObject.GetComponent<RectTransform>();
-            particleRect.anchoredPosition = position;
+            particleRect.anchoredPosition = burstPosition;
             
-            // 粒子ごとに大きな差をつけたサイズを設定（15〜60ピクセル）
-            float particleSize = Random.Range(15f, 60f);
+            float particleSize = Random.Range(MinParticleSize, MaxParticleSize);
             particleRect.sizeDelta = new Vector2(particleSize, particleSize);
 
             Image particleImage = particleObject.GetComponent<Image>();
             particleImage.sprite = circleSprite;
-            // 破片の色を的のカラーにしつつ、少し明度をランダムに変えてバラエティを出す
-            float brightness = Random.Range(0.8f, 1.2f);
-            Color particleColor = new Color(color.r * brightness, color.g * brightness, color.b * brightness, 1f);
+            
+            float brightness = Random.Range(MinParticleBrightness, MaxParticleBrightness);
+            Color particleColor = new Color(burstColor.r * brightness, burstColor.g * brightness, burstColor.b * brightness, FloatOne);
             particleImage.color = particleColor;
             particleImage.raycastTarget = false;
 
-            // 円状に均等分散させた角度にランダムな微調整を加えたベクトルを作成
-            float angle = i * (360f / particleCount) + Random.Range(-10f, 10f);
+            float angle = index * (FullCircleDegrees / IncreasedParticleCount) + Random.Range(-AngleJitter, AngleJitter);
             Vector2 direction = new Vector2(Mathf.Cos(angle * Mathf.Deg2Rad), Mathf.Sin(angle * Mathf.Deg2Rad));
-            // 爆発の初速をかなり高速（600〜1500ピクセル/秒）に引き上げ
-            float speed = Random.Range(600f, 1500f);
+            float speed = Random.Range(MinParticleSpeed, MaxParticleSpeed);
 
-            particles[i] = new TransitionParticle
+            particles[index] = new TransitionParticle
             {
-                transform = particleRect,
-                image = particleImage,
-                velocity = direction,
-                baseSpeed = speed
+                RectTransform = particleRect,
+                ParticleImage = particleImage,
+                Velocity = direction,
+                BaseSpeed = speed
             };
         }
 
-        // 重力定数（放物線を描いて落下させる）
-        float gravity = 900f;
-        float elapsedTime = 0f;
+        float elapsedTime = FloatZero;
         
+        // パーティクルを外側へアニメーションさせ、フェードさせます
         while (elapsedTime < BurstParticleDuration)
         {
             float progress = elapsedTime / BurstParticleDuration;
 
-            // 衝撃波（ショックウェーブ）の更新：最初の0.15秒で一瞬で広がって消える
+            // 衝撃波を素早く拡大してフェードさせます
             if (shockwaveObject != null)
             {
-                float shockwaveProgress = elapsedTime / 0.15f;
-                if (shockwaveProgress < 1f)
+                float shockwaveProgress = elapsedTime / ShockwaveExpansionDuration;
+                if (shockwaveProgress < FloatOne)
                 {
-                    float shockwaveScale = Mathf.Lerp(0.1f, 8f, shockwaveProgress);
-                    shockwaveRect.localScale = new Vector3(shockwaveScale, shockwaveScale, 1f);
+                    float shockwaveScale = Mathf.Lerp(ShockwaveStartScale, ShockwaveMaxScale, shockwaveProgress);
+                    shockwaveRect.localScale = new Vector3(shockwaveScale, shockwaveScale, FloatOne);
                     
-                    Color shockwaveColor = shockwaveImage.color;
-                    shockwaveColor.a = Mathf.Lerp(0.8f, 0f, shockwaveProgress);
-                    shockwaveImage.color = shockwaveColor;
+                    Color currentShockwaveColor = shockwaveImage.color;
+                    currentShockwaveColor.a = Mathf.Lerp(ShockwaveAlpha, FloatZero, shockwaveProgress);
+                    shockwaveImage.color = currentShockwaveColor;
                 }
                 else
                 {
@@ -334,25 +511,24 @@ public class SceneTransitionManager : MonoBehaviour
                 }
             }
 
-            // 爆発特有の「瞬間的な吹き出しと急ブレーキ」を表現するため、減速カーブを急峻（4乗）にします
-            float speedFactor = Mathf.Pow(1f - progress, 4f);
+            // 爆発シミュレーションのために急速な減速カーブを適用します
+            float speedFactor = Mathf.Pow(FloatOne - progress, ParticleSpeedPower);
 
-            for (int i = 0; i < particleCount; i++)
+            // 個々のパーティクルの位置とビジュアルを更新します
+            for (int index = IntZero; index < IncreasedParticleCount; index++)
             {
-                if (particles[i].transform != null)
+                if (particles[index].RectTransform != null)
                 {
-                    // 放射状の移動に重力（下方向への落下）をブレンドして放物線にする
-                    Vector2 movement = particles[i].velocity * (particles[i].baseSpeed * speedFactor * Time.deltaTime);
-                    movement.y -= gravity * progress * Time.deltaTime; // 時間経過とともに落下速度が増す
-                    particles[i].transform.anchoredPosition += movement;
+                    Vector2 movement = particles[index].Velocity * (particles[index].BaseSpeed * speedFactor * Time.deltaTime);
+                    movement.y -= ParticleGravity * progress * Time.deltaTime;
+                    particles[index].RectTransform.anchoredPosition += movement;
                     
-                    // 破片がフェードアウトすると同時に、スケールも徐々に縮小（1 ➡️ 0）させます
-                    float currentScale = 1f - progress;
-                    particles[i].transform.localScale = new Vector3(currentScale, currentScale, 1f);
+                    float currentScale = FloatOne - progress;
+                    particles[index].RectTransform.localScale = new Vector3(currentScale, currentScale, FloatOne);
 
-                    Color particleColor = particles[i].image.color;
-                    particleColor.a = 1f - progress;
-                    particles[i].image.color = particleColor;
+                    Color currentParticleColor = particles[index].ParticleImage.color;
+                    currentParticleColor.a = FloatOne - progress;
+                    particles[index].ParticleImage.color = currentParticleColor;
                 }
             }
 
@@ -360,65 +536,76 @@ public class SceneTransitionManager : MonoBehaviour
             yield return null;
         }
 
-        // 使用済みの破片オブジェクト群をすべてクリーンアップ
+        // 一時的なビジュアルインスタンスをクリーンアップします
         if (shockwaveObject != null)
         {
             Destroy(shockwaveObject);
         }
-        for (int i = 0; i < particleCount; i++)
+        for (int index = IntZero; index < IncreasedParticleCount; index++)
         {
-            if (particles[i].transform != null)
+            if (particles[index].RectTransform != null)
             {
-                Destroy(particles[i].transform.gameObject);
+                Destroy(particles[index].RectTransform.gameObject);
             }
         }
     }
-    // アンチエイリアスが適用された滑らかな白丸（Circle）スプライトを動的に作成します
+
+    /// <summary>
+    /// ピクセル操作を使用して、滑らかでアンチエイリアス処理された円のスプライトを動的に作成します。
+    /// </summary>
+    /// <returns>円のグラフィックを含むスプライト。</returns>
     private Sprite CreateCircleSprite()
     {
-        int size = 128;
-        Texture2D texture = new Texture2D(size, size, TextureFormat.RGBA32, false);
-        Color[] pixels = new Color[size * size];
-        float center = size / 2f;
-        float radius = size / 2f - 2f; // 境界線のアンチエイリアスのために1〜2ピクセルのマージンを設ける
+        Texture2D texture = new Texture2D(CircleSpriteSize, CircleSpriteSize, TextureFormat.RGBA32, false);
+        Color[] pixels = new Color[CircleSpriteSize * CircleSpriteSize];
+        float centerPosition = CircleSpriteSize / CircleRadiusMargin;
+        float circleRadius = (CircleSpriteSize / CircleRadiusMargin) - CircleRadiusMargin;
 
-        for (int y = 0; y < size; y++)
+        // 距離に基づいた適切なアンチエイリアスを使用して、円のピクセルデータを生成します
+        for (int yPosition = IntZero; yPosition < CircleSpriteSize; yPosition++)
         {
-            for (int x = 0; x < size; x++)
+            for (int xPosition = IntZero; xPosition < CircleSpriteSize; xPosition++)
             {
-                float dx = x - center;
-                float dy = y - center;
-                float distance = Mathf.Sqrt(dx * dx + dy * dy);
-                if (distance <= radius)
+                float deltaX = xPosition - centerPosition;
+                float deltaY = yPosition - centerPosition;
+                float distance = Mathf.Sqrt(deltaX * deltaX + deltaY * deltaY);
+                
+                if (distance <= circleRadius)
                 {
-                    // アンチエイリアス処理：端に近づくにつれてアルファ値を滑らかにフェードさせる
-                    float alpha = Mathf.Clamp01(radius - distance + 0.5f);
-                    pixels[y * size + x] = new Color(1f, 1f, 1f, alpha);
+                    float alphaValue = Mathf.Clamp01(circleRadius - distance + CircleAlphaOffset);
+                    pixels[yPosition * CircleSpriteSize + xPosition] = new Color(FloatOne, FloatOne, FloatOne, alphaValue);
                 }
                 else
                 {
-                    pixels[y * size + x] = Color.clear;
+                    pixels[yPosition * CircleSpriteSize + xPosition] = Color.clear;
                 }
             }
         }
+        
         texture.SetPixels(pixels);
         texture.Apply();
         
-        return Sprite.Create(texture, new Rect(0f, 0f, size, size), new Vector2(0.5f, 0.5f));
+        return Sprite.Create(texture, new Rect(FloatZero, FloatZero, CircleSpriteSize, CircleSpriteSize), new Vector2(CircleAlphaOffset, CircleAlphaOffset));
     }
-    // 3重のリングで構成される、ゲーム中の的（ターゲット）のデザインUIオブジェクトを構築します
+
+    /// <summary>
+    /// 遷移で使用される複数リングのターゲットUIオブジェクトを作成します。
+    /// </summary>
+    /// <param name="position">ターゲットを配置する位置。</param>
+    /// <param name="color">ターゲットのカラーテーマ。</param>
+    /// <returns>生成されたターゲットUIのGameObject。</returns>
     private GameObject CreateTargetUI(Vector2 position, Color color)
     {
-        // 親コンテナ
+        // ターゲット要素のルートコンテナをセットアップします
         GameObject targetContainer = new GameObject("TransitionTarget", typeof(RectTransform));
         targetContainer.transform.SetParent(canvasTransform, false);
         
         RectTransform containerRect = targetContainer.GetComponent<RectTransform>();
         containerRect.anchoredPosition = position;
-        containerRect.sizeDelta = new Vector2(150f, 150f);
+        containerRect.sizeDelta = new Vector2(TargetContainerSize, TargetContainerSize);
         targetContainer.transform.localScale = Vector3.zero;
 
-        // 1. 外枠 (Outer Ring) - テーマカラー適用
+        // 外側のリングを構築します
         GameObject outerRing = new GameObject("OuterRing", typeof(RectTransform), typeof(Image));
         outerRing.transform.SetParent(targetContainer.transform, false);
         RectTransform outerRect = outerRing.GetComponent<RectTransform>();
@@ -431,12 +618,12 @@ public class SceneTransitionManager : MonoBehaviour
         outerImage.color = color;
         outerImage.raycastTarget = false;
 
-        // 2. 内枠 (Inner Ring) - 白
+        // 白いコントラストを持つ内側のリングを構築します
         GameObject innerRing = new GameObject("InnerRing", typeof(RectTransform), typeof(Image));
         innerRing.transform.SetParent(targetContainer.transform, false);
         RectTransform innerRect = innerRing.GetComponent<RectTransform>();
-        innerRect.anchorMin = new Vector2(0.15f, 0.15f);
-        innerRect.anchorMax = new Vector2(0.85f, 0.85f);
+        innerRect.anchorMin = new Vector2(InnerRingAnchorMin, InnerRingAnchorMin);
+        innerRect.anchorMax = new Vector2(InnerRingAnchorMax, InnerRingAnchorMax);
         innerRect.sizeDelta = Vector2.zero;
         
         Image innerImage = innerRing.GetComponent<Image>();
@@ -444,12 +631,12 @@ public class SceneTransitionManager : MonoBehaviour
         innerImage.color = Color.white;
         innerImage.raycastTarget = false;
 
-        // 3. 中心点 (Center Dot) - テーマカラー適用
+        // 中央のドットを構築します
         GameObject centerDot = new GameObject("CenterDot", typeof(RectTransform), typeof(Image));
         centerDot.transform.SetParent(targetContainer.transform, false);
         RectTransform centerRect = centerDot.GetComponent<RectTransform>();
-        centerRect.anchorMin = new Vector2(0.4f, 0.4f);
-        centerRect.anchorMax = new Vector2(0.6f, 0.6f);
+        centerRect.anchorMin = new Vector2(CenterDotAnchorMin, CenterDotAnchorMin);
+        centerRect.anchorMax = new Vector2(CenterDotAnchorMax, CenterDotAnchorMax);
         centerRect.sizeDelta = Vector2.zero;
         
         Image centerImage = centerDot.GetComponent<Image>();
@@ -459,24 +646,28 @@ public class SceneTransitionManager : MonoBehaviour
 
         return targetContainer;
     }
-    // トランジションに必要な最前面Canvasおよび遮蔽用Imageを自動で生成・確認します
+
+    /// <summary>
+    /// 遷移中のUI操作に必要なCanvasおよびCanvasGroupが存在することを確認します。
+    /// </summary>
     private void EnsureFadeCanvasExists()
     {
+        // 依存関係が既に存在する場合はセットアップをスキップします
         if (canvasTransform != null) return;
 
-        // トランジション描画用の最前面UIキャンバスの作成
+        // 遷移オーバーレイ用に特別に最前面のキャンバスを作成します
         GameObject canvasObject = new GameObject("FadeCanvas");
         canvasObject.transform.SetParent(transform);
         
         Canvas canvas = canvasObject.AddComponent<Canvas>();
         canvas.renderMode = RenderMode.ScreenSpaceOverlay;
-        canvas.sortingOrder = 999; // 他のいかなるUIよりも手前に描画する
+        canvas.sortingOrder = CanvasSortingOrder;
         
         canvasObject.AddComponent<CanvasScaler>();
         canvasObject.AddComponent<GraphicRaycaster>();
         canvasTransform = canvasObject.GetComponent<RectTransform>();
 
-        // 予備・完全遮蔽用のフルスクリーンイメージ
+        // 要素を隠すレンダリングを支援するため、永続的なフルスクリーン画像ブロックを構築します
         GameObject imageObject = new GameObject("FadeImage");
         imageObject.transform.SetParent(canvasTransform, false);
         
@@ -488,28 +679,34 @@ public class SceneTransitionManager : MonoBehaviour
         rectTransform.anchorMax = Vector2.one;
         rectTransform.sizeDelta = Vector2.zero;
 
-        // キャンバス全体の透過度を制御し、入力ブロックを連動させるCanvasGroup
+        // すべてのレイヤーを優雅にフェードし、操作をキャプチャするためにCanvasGroupをアタッチします
         fadeCanvasGroup = imageObject.AddComponent<CanvasGroup>();
-        fadeCanvasGroup.alpha = 0f;
+        fadeCanvasGroup.alpha = FloatZero;
         fadeCanvasGroup.blocksRaycasts = false;
     }
-    // 画面キャプチャを取得し、グリッド状に分割した破片を落下させてシーンを切り替えるコルーチン
+
+    /// <summary>
+    /// 破砕（シャッター）遷移エフェクトを実行するコルーチン。
+    /// </summary>
+    /// <param name="sceneName">ロードするシーンの名前。</param>
+    /// <returns>コルーチンの列挙子。</returns>
     private IEnumerator ShatterAndLoadCoroutine(string sceneName)
     {
         isTransitioning = true;
         
+        // 中断を避けるため、破砕のセットアップ中の物理的な操作を防止します
         if (fadeCanvasGroup != null)
         {
             fadeCanvasGroup.blocksRaycasts = true;
         }
 
-        // 描画が完全に終わるフレームの最後まで待機
+        // テクスチャを正常に取得するため、画面出力が完全にレンダリングされるまで遅延させます
         yield return new WaitForEndOfFrame();
         Texture2D screenshotTexture = ScreenCapture.CaptureScreenshotAsTexture();
         
-        // スパイク吸収
         yield return null;
 
+        // スクリーンショットのキャプチャに失敗した場合のフォールバックの仕組み
         if (screenshotTexture == null)
         {
             SceneManager.LoadScene(sceneName);
@@ -518,6 +715,7 @@ public class SceneTransitionManager : MonoBehaviour
             yield break;
         }
 
+        // 落下するすべての破片をホストするためのコアオブジェクト構造を確立します
         GameObject shatterContainer = new GameObject("ShatterContainer", typeof(RectTransform));
         shatterContainer.transform.SetParent(canvasTransform, false);
         RectTransform containerRect = shatterContainer.GetComponent<RectTransform>();
@@ -527,15 +725,12 @@ public class SceneTransitionManager : MonoBehaviour
 
         float screenWidth = canvasTransform.rect.width;
         float screenHeight = canvasTransform.rect.height;
-        Vector2 screenCenter = new Vector2(screenWidth / 2f, screenHeight / 2f);
+        Vector2 screenCenter = new Vector2(screenWidth / CircleRadiusMargin, screenHeight / CircleRadiusMargin);
 
-        const int GridColumns = 14;
-        const int GridRows = 24;
-        const float GridJitterRatio = 0.48f;
         float cellWidth = screenWidth / GridColumns;
         float cellHeight = screenHeight / GridRows;
 
-        // 白背景フラッシュ（ヒビ割れライン表現）用コンテナ
+        // 背景要素全体でガラスが割れる際の光のフラッシュをエミュレートします
         GameObject flashContainer = new GameObject("FlashContainer", typeof(RectTransform), typeof(Image));
         flashContainer.transform.SetParent(shatterContainer.transform, false);
         RectTransform flashRect = flashContainer.GetComponent<RectTransform>();
@@ -545,63 +740,66 @@ public class SceneTransitionManager : MonoBehaviour
         Image flashImage = flashContainer.GetComponent<Image>();
         flashImage.color = Color.white;
 
+        // 多様なひび割れのビジュアルを生み出す、ある程度ランダム化されたグリッドマトリックスを生成します
         Vector2[,] gridPoints = new Vector2[GridColumns + 1, GridRows + 1];
         Vector2[,] uvPoints = new Vector2[GridColumns + 1, GridRows + 1];
-        for (int r = 0; r <= GridRows; r++)
+        for (int row = IntZero; row <= GridRows; row++)
         {
-            for (int c = 0; c <= GridColumns; c++)
+            for (int column = IntZero; column <= GridColumns; column++)
             {
-                float x = c * cellWidth;
-                float y = r * cellHeight;
-                if (c > 0 && c < GridColumns && r > 0 && r < GridRows)
+                float positionX = column * cellWidth;
+                float positionY = row * cellHeight;
+                if (column > IntZero && column < GridColumns && row > IntZero && row < GridRows)
                 {
-                    x += Random.Range(-cellWidth * GridJitterRatio, cellWidth * GridJitterRatio);
-                    y += Random.Range(-cellHeight * GridJitterRatio, cellHeight * GridJitterRatio);
+                    positionX += Random.Range(-cellWidth * GridJitterRatio, cellWidth * GridJitterRatio);
+                    positionY += Random.Range(-cellHeight * GridJitterRatio, cellHeight * GridJitterRatio);
                 }
-                gridPoints[c, r] = new Vector2(x, y);
-                uvPoints[c, r] = new Vector2(x / screenWidth, y / screenHeight);
+                gridPoints[column, row] = new Vector2(positionX, positionY);
+                uvPoints[column, row] = new Vector2(positionX / screenWidth, positionY / screenHeight);
             }
         }
 
-        System.Collections.Generic.List<ShatterShard> shards = new System.Collections.Generic.List<ShatterShard>();
+        List<ShatterShard> shards = new List<ShatterShard>();
 
-        for (int r = 0; r < GridRows; r++)
+        // ランダム化されたグリッドから個々の三角形のUIエンティティを構築します
+        for (int row = IntZero; row < GridRows; row++)
         {
-            for (int c = 0; c < GridColumns; c++)
+            for (int column = IntZero; column < GridColumns; column++)
             {
-                Vector2 bl = gridPoints[c, r];
-                Vector2 br = gridPoints[c + 1, r];
-                Vector2 tl = gridPoints[c, r + 1];
-                Vector2 tr = gridPoints[c + 1, r + 1];
+                Vector2 bottomLeft = gridPoints[column, row];
+                Vector2 bottomRight = gridPoints[column + 1, row];
+                Vector2 topLeft = gridPoints[column, row + 1];
+                Vector2 topRight = gridPoints[column + 1, row + 1];
 
-                Vector2 uvBL = uvPoints[c, r];
-                Vector2 uvBR = uvPoints[c + 1, r];
-                Vector2 uvTL = uvPoints[c, r + 1];
-                Vector2 uvTR = uvPoints[c + 1, r + 1];
+                Vector2 uvBottomLeft = uvPoints[column, row];
+                Vector2 uvBottomRight = uvPoints[column + 1, row];
+                Vector2 uvTopLeft = uvPoints[column, row + 1];
+                Vector2 uvTopRight = uvPoints[column + 1, row + 1];
 
-                bool splitRight = Random.value > 0.5f;
+                bool splitRight = Random.value > SplitProbabilityThreshold;
 
-                Vector2[][] triVerts = new Vector2[2][];
-                Vector2[][] triUvs = new Vector2[2][];
+                Vector2[][] triangleVertices = new Vector2[TriangleHalves][];
+                Vector2[][] triangleUvs = new Vector2[TriangleHalves][];
 
                 if (splitRight)
                 {
-                    triVerts[0] = new Vector2[] { bl, br, tl };
-                    triUvs[0] = new Vector2[] { uvBL, uvBR, uvTL };
-                    triVerts[1] = new Vector2[] { br, tr, tl };
-                    triUvs[1] = new Vector2[] { uvBR, uvTR, uvTL };
+                    triangleVertices[IntZero] = new Vector2[] { bottomLeft, bottomRight, topLeft };
+                    triangleUvs[IntZero] = new Vector2[] { uvBottomLeft, uvBottomRight, uvTopLeft };
+                    triangleVertices[1] = new Vector2[] { bottomRight, topRight, topLeft };
+                    triangleUvs[1] = new Vector2[] { uvBottomRight, uvTopRight, uvTopLeft };
                 }
                 else
                 {
-                    triVerts[0] = new Vector2[] { bl, tr, tl };
-                    triUvs[0] = new Vector2[] { uvBL, uvTR, uvTL };
-                    triVerts[1] = new Vector2[] { bl, br, tr };
-                    triUvs[1] = new Vector2[] { uvBL, uvBR, uvTR };
+                    triangleVertices[IntZero] = new Vector2[] { bottomLeft, topRight, topLeft };
+                    triangleUvs[IntZero] = new Vector2[] { uvBottomLeft, uvTopRight, uvTopLeft };
+                    triangleVertices[1] = new Vector2[] { bottomLeft, bottomRight, topRight };
+                    triangleUvs[1] = new Vector2[] { uvBottomLeft, uvBottomRight, uvTopRight };
                 }
 
-                for (int i = 0; i < 2; i++)
+                // 砕かれた各セル要素の個別の半分を組み立てます
+                for (int index = IntZero; index < TriangleHalves; index++)
                 {
-                    Vector2 centroid = (triVerts[i][0] + triVerts[i][1] + triVerts[i][2]) / 3f;
+                    Vector2 centroid = (triangleVertices[index][0] + triangleVertices[index][1] + triangleVertices[index][2]) / TriangleVerticesCount;
 
                     GameObject shardObject = new GameObject("ShatterShard", typeof(RectTransform), typeof(TriangleImage));
                     shardObject.transform.SetParent(shatterContainer.transform, false);
@@ -609,140 +807,128 @@ public class SceneTransitionManager : MonoBehaviour
                     RectTransform shardRect = shardObject.GetComponent<RectTransform>();
                     shardRect.anchorMin = Vector2.zero;
                     shardRect.anchorMax = Vector2.zero;
-                    shardRect.pivot = new Vector2(0.5f, 0.5f);
+                    shardRect.pivot = new Vector2(CircleAlphaOffset, CircleAlphaOffset);
                     shardRect.anchoredPosition = centroid;
                     shardRect.sizeDelta = new Vector2(screenWidth, screenHeight);
 
                     TriangleImage graphic = shardObject.GetComponent<TriangleImage>();
                     graphic.texture = screenshotTexture;
                     graphic.raycastTarget = false;
-                    for (int j = 0; j < 3; j++)
+                    
+                    for (int vertexIndex = IntZero; vertexIndex < TriangleVerticesInt; vertexIndex++)
                     {
-                        graphic.customVertices[j] = triVerts[i][j] - centroid;
-                        graphic.customUvs[j] = triUvs[i][j];
+                        graphic.CustomVertices[vertexIndex] = triangleVertices[index][vertexIndex] - centroid;
+                        graphic.CustomUvs[vertexIndex] = triangleUvs[index][vertexIndex];
                     }
                     graphic.SetAllDirty();
 
-                    // 最初はヒビを入れない
                     shardRect.localScale = Vector3.one;
 
-                    // ScreenCrackManagerの前兆ヒビから最も近い点を起爆点にする
+                    // 画面のひび割れがある場合は、それに基づいて主要な衝撃領域を特定します
                     Vector2 closestCrack = screenCenter;
-                    float minDist = float.MaxValue;
+                    float minimumDistance = float.MaxValue;
 
-                    if (ScreenCrackManager.Instance != null && ScreenCrackManager.Instance.CrackPoints.Count > 0)
+                    if (ScreenCrackManager.Instance != null && ScreenCrackManager.Instance.CrackPoints.Count > IntZero)
                     {
-                        foreach (Vector2 cp in ScreenCrackManager.Instance.CrackPoints)
+                        foreach (Vector2 crackPoint in ScreenCrackManager.Instance.CrackPoints)
                         {
-                            // ScreenCrackManagerの座標は画面中心(0,0)なので、左下原点に変換
-                            Vector2 crackScreenPos = cp + screenCenter;
-                            float d = Vector2.Distance(centroid, crackScreenPos);
-                            if (d < minDist)
+                            Vector2 crackScreenPos = crackPoint + screenCenter;
+                            float distance = Vector2.Distance(centroid, crackScreenPos);
+                            if (distance < minimumDistance)
                             {
-                                minDist = d;
+                                minimumDistance = distance;
                                 closestCrack = crackScreenPos;
                             }
                         }
                     }
                     else
                     {
-                        minDist = Vector2.Distance(centroid, screenCenter);
+                        minimumDistance = Vector2.Distance(centroid, screenCenter);
                     }
 
-                    // 最寄りのヒビから遠ざかるベクトル（放射状の爆風）
-                    Vector2 dir = (centroid - closestCrack).normalized;
-                    if (dir == Vector2.zero) dir = UnityEngine.Random.insideUnitCircle.normalized;
+                    // 破壊の震源地から発散する力のベクトルを公式化します
+                    Vector2 direction = (centroid - closestCrack).normalized;
+                    if (direction == Vector2.zero) direction = UnityEngine.Random.insideUnitCircle.normalized;
                     
-                    // ヒビに近いほど吹き飛ぶ力が強い
-                    float force = Mathf.Clamp(1f - (minDist / (screenWidth * 0.4f)), 0.2f, 1f) * UnityEngine.Random.Range(500f, 1500f);
+                    float force = Mathf.Clamp(FloatOne - (minimumDistance / (screenWidth * ForceDistanceMultiplier)), ForceMinClamp, ForceMaxClamp) * UnityEngine.Random.Range(MinExplosionForce, MaxExplosionForce);
                     
-                    Vector2 initialVelocity = dir * force;
-                    // 少し上にハネる成分を追加
-                    initialVelocity.y += UnityEngine.Random.Range(300f, 700f);
+                    Vector2 initialVelocity = direction * force;
+                    initialVelocity.y += UnityEngine.Random.Range(MinUpwardBounce, MaxUpwardBounce);
 
-                    Vector3 angularVel3D = new Vector3(
-                        UnityEngine.Random.Range(-500f, 500f),
-                        UnityEngine.Random.Range(-500f, 500f),
-                        UnityEngine.Random.Range(-360f, 360f)
+                    Vector3 angularVelocity3D = new Vector3(
+                        UnityEngine.Random.Range(MinAngularVel, MaxAngularVel),
+                        UnityEngine.Random.Range(MinAngularVel, MaxAngularVel),
+                        UnityEngine.Random.Range(MinAngularVelZ, MaxAngularVelZ)
                     );
 
                     shards.Add(new ShatterShard
                     {
-                        transform = shardRect,
-                        triangleImage = graphic,
-                        velocity = initialVelocity,
-                        angularVelocity3D = angularVel3D,
-                        nearestCrack = closestCrack,
-                        distToCrack = minDist
+                        RectTransform = shardRect,
+                        TriangleImage = graphic,
+                        Velocity = initialVelocity,
+                        AngularVelocity3D = angularVelocity3D,
+                        NearestCrack = closestCrack,
+                        DistToCrack = minimumDistance
                     });
                 }
             }
         }
 
-        // すでにゲーム中にヒビ（ScreenCrackManager）が入っているため、
-        // 中心からの広がりではなく、画面全体が「ミシミシッ…」と限界を迎える演出に変更
-        float crackDuration = 0.8f; // すでに割れているので、タメ時間は少し短めに
-        float crackElapsed = 0f;
+        float crackElapsed = FloatZero;
 
-        while (crackElapsed < crackDuration)
+        // 完全な崩壊に先立って、張力によるひび割れを徐々に表示します
+        while (crackElapsed < ShatterCrackDuration)
         {
             crackElapsed += Time.deltaTime;
-            float progress = crackElapsed / crackDuration;
+            float progress = crackElapsed / ShatterCrackDuration;
             
-            // 後半一気に限界を迎えるようにカーブをかける
-            float baseCrackChance = Mathf.Pow(progress, 3f) * 0.5f;
+            float baseCrackChance = Mathf.Pow(progress, CrackChancePower) * BaseCrackChanceMultiplier;
 
-            for (int i = 0; i < shards.Count; i++)
+            for (int index = IntZero; index < shards.Count; index++)
             {
-                if (shards[i].transform.localScale.x > 0.99f) // まだヒビが入っていない
+                if (shards[index].RectTransform.localScale.x > CrackScaleThreshold)
                 {
-                    // ヒビに近いほど早く割れる確率が高くなる
-                    float distFactor = Mathf.Clamp01(1f - (shards[i].distToCrack / (screenWidth * 0.5f)));
-                    float crackChance = baseCrackChance + (distFactor * progress * 0.8f);
+                    float distFactor = Mathf.Clamp01(FloatOne - (shards[index].DistToCrack / (screenWidth * CrackDistDivisor)));
+                    float crackChance = baseCrackChance + (distFactor * progress * CrackProgressMultiplier);
 
                     if (UnityEngine.Random.value < crackChance)
                     {
-                        shards[i].transform.localScale = new Vector3(0.98f, 0.98f, 1f);
+                        shards[index].RectTransform.localScale = new Vector3(CrackedScaleValue, CrackedScaleValue, FloatOne);
                     }
                 }
             }
             yield return null;
         }
 
-        // 念のためすべて確実にヒビを入れる
-        for (int i = 0; i < shards.Count; i++)
+        // すべての破片に小さなオフセットを確保することで、構造の脆弱性を最終決定します
+        for (int index = IntZero; index < shards.Count; index++)
         {
-            shards[i].transform.localScale = new Vector3(0.98f, 0.98f, 1f);
+            shards[index].RectTransform.localScale = new Vector3(CrackedScaleValue, CrackedScaleValue, FloatOne);
         }
 
-        // ヒビ完成後、一瞬だけフリーズしてタメる
-        float freezeTimer = 0.1f;
-        while (freezeTimer > 0f)
+        // 物理演算が関与する直前の短いドラマチックな一時停止
+        float freezeTimer = ShatterFreezeDuration;
+        while (freezeTimer > FloatZero)
         {
             freezeTimer -= Time.deltaTime;
             yield return null;
         }
 
-        if (SoundManager.Instance != null)
-        {
-            SoundManager.Instance.PlaySe(TargetType.Bomb); 
-        }
-
-        // 白背景フラッシュを消す
         if (flashContainer != null)
         {
             Destroy(flashContainer);
         }
 
-        // ヒビ（縮小）を元に戻す
-        for (int i = 0; i < shards.Count; i++)
+        // ひび割れの視覚効果のために適用された一時的な縮小を元に戻します
+        for (int index = IntZero; index < shards.Count; index++)
         {
-            if (shards[i].transform != null)
+            if (shards[index].RectTransform != null)
             {
-                shards[i].transform.localScale = Vector3.one;
+                shards[index].RectTransform.localScale = Vector3.one;
             }
         }
 
+        // 落下する破片の下でバックエンドのロード操作を開始します
         SceneManager.LoadScene(sceneName);
 
         if (SoundManager.Instance != null)
@@ -750,64 +936,53 @@ public class SceneTransitionManager : MonoBehaviour
             SoundManager.Instance.PlayBgmForScene(sceneName);
         }
 
-        // SceneManager.LoadSceneによる巨大なTime.deltaTimeスパイクを完全に無視するため、2フレーム待機します。
         yield return null;
         yield return null;
 
-        const float Gravity = 2500f;
-        const float FallDuration = 1.3f;
-        const float SlowMoDuration = 0.2f;
-        const float SlowMoTimeScale = 0.05f;
-        const float FastDropTimeScale = 2.5f;
+        float elapsedTime = FloatZero;
 
-        float elapsedTime = 0f;
-
+        // 破片の位置と向きを時間の経過とともに直接調整する疑似物理エンジンのプロパティを適用します
         while (elapsedTime < FallDuration)
         {
-            // 動的なタイムスケール（緩急）
-            float timeMult = (elapsedTime < SlowMoDuration) 
+            float timeMultiplier = (elapsedTime < SlowMoDuration) 
                 ? SlowMoTimeScale 
                 : Mathf.Lerp(SlowMoTimeScale, FastDropTimeScale, (elapsedTime - SlowMoDuration) / (FallDuration - SlowMoDuration));
             
-            float dt = Time.deltaTime * timeMult;
+            float deltaTime = Time.deltaTime * timeMultiplier;
             float progress = elapsedTime / FallDuration;
             
-            for (int i = 0; i < shards.Count; i++)
+            for (int index = IntZero; index < shards.Count; index++)
             {
-                if (shards[i].transform != null)
+                if (shards[index].RectTransform != null)
                 {
-                    shards[i].transform.anchoredPosition += shards[i].velocity * dt;
-                    shards[i].velocity.y -= Gravity * dt;
+                    // 一定の重力による空間的な移動を操作します
+                    shards[index].RectTransform.anchoredPosition += shards[index].Velocity * deltaTime;
+                    shards[index].Velocity = new Vector2(shards[index].Velocity.x, shards[index].Velocity.y - GravityShatter * deltaTime);
                     
-                    // 3Dでランダムに回転（タンブル）させる
-                    shards[i].transform.Rotate(shards[i].angularVelocity3D * dt);
+                    // ローカル回転軸をねじります
+                    shards[index].RectTransform.Rotate(shards[index].AngularVelocity3D * deltaTime);
 
-                    // --- ガラスらしい質感と反射（スペキュラ）の計算 ---
-                    // ベースカラー：少し青みがかった暗めの色（反射した時に本来の明るさに戻るように）
-                    Color glassBaseColor = new Color(0.6f, 0.8f, 0.95f, 0.9f);
+                    // 鏡面反射を模倣した表面の相互作用を再構築します 
+                    Color glassBaseColor = new Color(GlassBaseColorR, GlassBaseColorG, GlassBaseColorB, GlassBaseColorA);
                     
-                    // 破片の現在の3D角度から、光を反射しているか（カメラを向いているか）を疑似計算
-                    Vector3 euler = shards[i].transform.localEulerAngles;
-                    float specX = Mathf.Abs(Mathf.Sin(euler.x * Mathf.Deg2Rad));
-                    float specY = Mathf.Abs(Mathf.Cos(euler.y * Mathf.Deg2Rad));
-                    float specular = specX * specY;
+                    Vector3 euler = shards[index].RectTransform.localEulerAngles;
+                    float specularX = Mathf.Abs(Mathf.Sin(euler.x * Mathf.Deg2Rad));
+                    float specularY = Mathf.Abs(Mathf.Cos(euler.y * Mathf.Deg2Rad));
+                    float specular = specularX * specularY;
                     
-                    // ハイライトを鋭くする（8乗カーブ）
-                    specular = Mathf.Pow(specular, 8f);
+                    specular = Mathf.Pow(specular, SpecularPower);
 
-                    // ベース色と完全な白（光の反射）をブレンド
                     Color finalColor = Color.Lerp(glassBaseColor, Color.white, specular);
-                    
-                    // 時間経過でフェードアウト
-                    finalColor.a = finalColor.a * (1f - progress);
-                    shards[i].triangleImage.color = finalColor;
+                    finalColor.a = finalColor.a * (FloatOne - progress);
+                    shards[index].TriangleImage.color = finalColor;
                 }
             }
 
-            elapsedTime += Time.deltaTime; // 実時間ベースで進行
+            elapsedTime += Time.deltaTime;
             yield return null;
         }
 
+        // 破砕の視覚化フレームワークを表す割り当てられたメモリをクリーンアップします
         Destroy(shatterContainer);
         Destroy(screenshotTexture);
 
@@ -819,25 +994,44 @@ public class SceneTransitionManager : MonoBehaviour
     }
 }
 
+/// <summary>
+/// 単一のUI三角形をレンダリングするように設計されたカスタムRawImageコンポーネント。
+/// </summary>
 public class TriangleImage : UnityEngine.UI.RawImage
 {
-    public Vector2[] customVertices = new Vector2[3];
-    public Vector2[] customUvs = new Vector2[3];
+    private const int TriangleVertexCount = 3;
+    private const int VertexIndex0 = 0;
+    private const int VertexIndex1 = 1;
+    private const int VertexIndex2 = 2;
 
-    protected override void OnPopulateMesh(UnityEngine.UI.VertexHelper vh)
+    /// <summary>
+    /// 三角形のカスタム頂点位置を取得または設定します。
+    /// </summary>
+    public Vector2[] CustomVertices { get; set; } = new Vector2[TriangleVertexCount];
+
+    /// <summary>
+    /// 三角形のカスタムUV座標を取得または設定します。
+    /// </summary>
+    public Vector2[] CustomUvs { get; set; } = new Vector2[TriangleVertexCount];
+
+    /// <summary>
+    /// 単一のカスタム三角形でメッシュレイアウトに入力します。
+    /// </summary>
+    /// <param name="vertexHelper">メッシュの構築に使用されるVertexHelper。</param>
+    protected override void OnPopulateMesh(UnityEngine.UI.VertexHelper vertexHelper)
     {
-        vh.Clear();
-        UIVertex vert = UIVertex.simpleVert;
-        vert.color = this.color;
+        vertexHelper.Clear();
+        UIVertex uiVertex = UIVertex.simpleVert;
+        uiVertex.color = this.color;
 
-        for (int i = 0; i < 3; i++)
+        for (int vertexIndex = VertexIndex0; vertexIndex < TriangleVertexCount; vertexIndex++)
         {
-            vert.position = customVertices[i];
-            vert.uv0 = customUvs[i];
-            vh.AddVert(vert);
+            uiVertex.position = CustomVertices[vertexIndex];
+            uiVertex.uv0 = CustomUvs[vertexIndex];
+            vertexHelper.AddVert(uiVertex);
         }
 
-        vh.AddTriangle(0, 2, 1);
-        vh.AddTriangle(0, 1, 2);
+        vertexHelper.AddTriangle(VertexIndex0, VertexIndex2, VertexIndex1);
+        vertexHelper.AddTriangle(VertexIndex0, VertexIndex1, VertexIndex2);
     }
 }
